@@ -106,6 +106,7 @@ src/gitgoodbench/
 │   ├── run_gitgoodbench_parity.yaml    # Parity job configuration
 │   ├── reference-harness.patch         # Original-side harness
 │   ├── reference-harness-file-commit-chain.patch   # Its support for the two judge-scored scenarios
+│   ├── reference-harness-setup-fixes.patch         # Two fixes to its scenario setup
 │   └── results/                        # Raw parity and oracle results
 ├── tests/                              # Unit tests for the generator and the verifier
 └── src/gitgoodbench/
@@ -211,17 +212,27 @@ Other flags: `--output-dir`, `--overwrite`, `--dataset-path` (load samples from 
 
 The baseline agent of the paper cannot be run: its LLM client, agent loop and data source were removed from the released code, which the benchmark's first author confirmed. The original side of the parity experiment is therefore a reference harness that adds those pieces back and runs a standard CLI agent in the original scenario container, with the original scenario setup and scoring. [`parity/README.md`](parity/README.md) describes the harness and the differences between the two sides.
 
-The parity runs cover the 60 merge tasks. Both sides ran mini-swe-agent 2.4.6 with `deepseek-v4-1-flash-260910`, 3 runs over these tasks. The reference harness also runs the interactive rebase and iterative committing scenarios, with the same prompts and the same judge module as the Harbor tasks; their parity runs are not done yet.
+The parity runs cover all 178 tasks. Both sides ran mini-swe-agent 2.4.6 with `deepseek-v4-1-flash-261017`, 3 runs over these tasks, and used the same model as the judge of the interactive rebase and iterative committing tasks (`JUDGE_MODEL=deepseek-v4.1-flash`).
 
 | Agent | Model | Metric | Runs | Dataset Size | Original (mean ± SEM) | Harbor (mean ± SEM) |
 |-------|-------|--------|------|--------------|-----------------------|---------------------|
-| mini-swe-agent@2.4.6 | deepseek-v4-1-flash-260910 | Solve rate (%) | 3 | 60 (100%) | 40.56 ± 2.0031 | 41.67 ± 0.9623 |
+| mini-swe-agent@2.4.6 | deepseek-v4-1-flash-261017 | Solve rate (%) | 3 | 178 (100%) | 45.51 ± 1.4864 | 44.19 ± 0.9909 |
 
-Per-run solve rates: original 36.67, 41.67, 43.33; Harbor 40.00, 43.33, 41.67. The ranges overlap, and 52 of the 60 tasks have the same outcome in all runs on both sides.
+Per scenario:
+
+| Scenario | Tasks | Original (mean ± SEM) | Harbor (mean ± SEM) |
+|----------|-------|-----------------------|---------------------|
+| Merge | 60 | 37.22 ± 1.4699 | 38.33 ± 1.9245 |
+| Interactive rebase | 59 | 54.24 ± 3.3898 | 51.98 ± 0.5650 |
+| Iterative committing | 59 | 45.20 ± 0.5650 | 42.37 ± 2.9357 |
+
+Per-run solve rates over all tasks: original 42.70, 46.07, 47.75; Harbor 42.70, 46.07, 43.82. The ranges overlap, overall and in every scenario, and 176 of the 178 tasks differ by at most one run between the sides. A run was repeated when the judge gave no answer or when the agent reached its time limit with more than 60 s per model call, by the same rules on both sides; [`parity/README.md`](parity/README.md) gives the counts.
+
+An earlier experiment covered the 60 merge tasks with `deepseek-v4-1-flash-260910`: original 40.56 ± 2.0031, Harbor 41.67 ± 0.9623.
 
 Links:
 - Original benchmark: [JetBrains-Research/git-good-bench](https://github.com/JetBrains-Research/git-good-bench) at `b11ae6cd92be2b8b96e237d379427e04ad59c455`
-- Reference harness: [YanggWendy/git-good-bench](https://github.com/YanggWendy/git-good-bench/tree/harbor-parity), branch `harbor-parity`. The parity runs used commit [`0375616`](https://github.com/YanggWendy/git-good-bench/tree/0375616a91a58e495b370908918d01991bc6ebf4); the two judge-scored scenarios were added to the harness afterwards
+- Reference harness: [YanggWendy/git-good-bench](https://github.com/YanggWendy/git-good-bench/tree/7ea93150b242e20f87f2ce88cc557a6e0fa2ed5c), branch `harbor-parity` at `7ea9315`
 - [Adapter PR](https://github.com/harbor-framework/adapters/pull/78) and [dataset PR](https://github.com/harbor-framework/harbor-datasets/pull/277)
 - Parity results: [HuggingFace parity-experiments PR](https://huggingface.co/datasets/harborframework/parity-experiments/discussions/281). The shared repository is over the Hub's file limit and does not accept uploads at the moment, so the files are at [yanggwendy/gitgoodbench-parity](https://huggingface.co/datasets/yanggwendy/gitgoodbench-parity/tree/main/adapters/gitgoodbench) in the same layout.
 
@@ -247,20 +258,22 @@ Ten negative controls on `spulec-freezegun-merge-0000` all score 0: an untouched
 ```bash
 export OPENAI_API_KEY="your_api_key"
 export OPENAI_BASE_URL="your_openai_compatible_endpoint"
+export JUDGE_MODEL=deepseek-v4.1-flash
 
-# Harbor side: generate the merge tasks, then 3 attempts on Daytona
-cd src/gitgoodbench && uv run gitgoodbench --scenario-types merge && cd ../..
+# Harbor side: generate the 178 tasks, then 3 attempts on Daytona
+cd src/gitgoodbench && uv run gitgoodbench && cd ../..
 harbor run -c src/gitgoodbench/parity/run_gitgoodbench_parity.yaml
 
 # Original side: reference harness
 git clone https://github.com/YanggWendy/git-good-bench.git && cd git-good-bench
-git checkout 0375616a91a58e495b370908918d01991bc6ebf4  # branch harbor-parity
+git checkout 7ea93150b242e20f87f2ce88cc557a6e0fa2ed5c
 docker build -f docker/cli-agent.Dockerfile -t gitgoodbench-cli-agent .
-pip install docker datasets "mini-swe-agent==2.4.6" "litellm==1.91.1"
+pip install docker datasets "mini-swe-agent==2.4.6" "litellm==1.111.0"
 python -m src.agent_client.run_cli_agent_benchmark --agent mini-swe-agent \
     --model openai/deepseek-v4.1-flash --image gitgoodbench-cli-agent \
-    --hide-ground-truth --runs 3 --run-name mswea-deepseek-v4.1-flash-aligned
-python -m src.agent_client.summarize_cli_agent_results results/mswea-deepseek-v4.1-flash-aligned/results.jsonl
+    --scenario-types merge chunk rebase \
+    --hide-ground-truth --runs 3 --run-name mswea-deepseek-v4.1-flash-lite
+python -m src.agent_client.summarize_cli_agent_results results/mswea-deepseek-v4.1-flash-lite/results.jsonl
 ```
 
 The parity job file allows the endpoint's host during the agent phase (`extra_allowed_hosts`); change it for another endpoint.
@@ -281,7 +294,7 @@ The parity job file allows the endpoint's host during the agent phase (`extra_al
 - **Samples without hunks**: In `montrealcorpustools-montreal-forced-aligner-file-commit-chain-0000` the file of the scenario ends as it started, so its iterative committing task lists 0 hunks, as the original prompt does. The full dataset has two more such samples.
 - **Long instructions**: An interactive rebase instruction quotes every commit of the rebase, up to 88 KB in Lite. In the full dataset 4 instructions are longer than 128 KB (`apache-groovy-file-commit-chain-0000`, both tasks, and the rebase tasks of `apache-iceberg-file-commit-chain-0003` and `mekanism-mekanism-file-commit-chain-0005`). That is more than one command line argument can hold on Linux, so agents that receive the instruction as an argument cannot start on them.
 - **Repository layout**: The history that exists before the agent starts is kept in `/opt/scenario/history.git`, and the repository borrows it through Git alternates. Its `.git` then holds only what the agent adds, which keeps the artifact small. Git commands behave the same.
-- **Changes after the parity runs**: The separate verifier, the `git status` check and the repository layout of the merge tasks were added on 2026-11-22. The parity runs were graded by the earlier verifier inside the task container. [`parity/README.md`](parity/README.md) lists what changed and why the recorded verdicts are unaffected.
+- **Earlier parity experiment**: The separate verifier, the `git status` check and the repository layout of the merge tasks were added on 2026-11-22. The parity runs on all 178 tasks were graded by this verifier. The earlier experiment on the merge tasks was graded by the verifier of that time, inside the task container; [`parity/README.md`](parity/README.md) says why its verdicts are unaffected.
 - **Unlisted conflicts**: `micrometer-metrics-micrometer-merge-0054` and `mockito-mockito-merge-0002` each have one more conflict that the dataset does not list, a file modified on one side and deleted on the other. It is recorded in `task.toml` under `metadata.unlisted_conflict_files`. In the full split 25 tasks have such an entry.
 - **Build time**: Images fetch repository history from GitHub at build time. Large repositories take several minutes and a few GB of disk; the tasks request 10 GB.
 - **Git version**: The images use Git 2.39 from Debian bookworm. Other versions can produce slightly different conflict hunks.

@@ -2,11 +2,13 @@
 
 The parity experiment runs the same CLI coding agent, model and provider on
 the original GitGoodBench harness and on the Harbor adapter, 3 runs each, and
-compares the solve rates. The runs so far cover merge conflict resolution: the
-60 GitGoodBench Lite merge samples, scored by exact match against the
-ground-truth merge commit. The harness also runs interactive rebase and
-iterative committing, see [the section on these scenarios](#interactive-rebase-and-iterative-committing);
-their parity runs are not done yet.
+compares the solve rates. The runs cover the 178 tasks of GitGoodBench Lite:
+60 merge conflict resolutions, scored by exact match against the ground-truth
+merge commit, and 59 interactive rebases and 59 iterative committing tasks,
+scored by the LLM judge of the original Evaluator (see
+[the section on these scenarios](#interactive-rebase-and-iterative-committing)).
+An earlier experiment covered the merge tasks only; it is kept under
+[Earlier experiment](#earlier-experiment-merge-tasks).
 
 ## Why the original side is a reconstructed harness
 
@@ -42,37 +44,46 @@ evaluation logic.
 * Agent: **mini-swe-agent 2.4.6** (`mini-swe-agent --yolo --cost-limit 0 -c mini
   -c model.model_kwargs.timeout=3600 -c model.model_kwargs.api_base=<endpoint>
   --exit-immediately`, the invocation of Harbor's mini-swe-agent agent) with
-  litellm 1.91.1. On the Harbor side the CLI runs inside the sandbox with its
+  litellm 1.111.0, the version Harbor 0.27.0 installed with the agent at the
+  time of the runs. On the Harbor side the CLI runs inside the sandbox with its
   local environment; on the original side the same CLI runs on the host and
   executes every command in the scenario container with `docker exec`
   (`agents/mswea_environment.py`), with the container's `uname` fed to the
   prompt template.
-* Model: `deepseek-v4-1-flash-260910` (a reasoning model), requested on both
-  sides as `deepseek-v4.1-flash` over the chat completions API; every response
-  of the 360 runs reports the dated id.
-* Metric: solve rate, i.e. the fraction of samples whose committed merge
-  result is identical to the ground-truth merge commit; mean over 3 runs.
+* Model: `deepseek-v4-1-flash-261017` (a reasoning model), requested on both
+  sides as `deepseek-v4.1-flash` over the chat completions API; all 1,068 runs
+  report the dated id.
+* Judge: the same model on both sides (`JUDGE_MODEL=deepseek-v4.1-flash`),
+  asked through the same endpoint. The default judge, `gpt-4o`, was not
+  available on that endpoint.
+* Agent time limit: 30 minutes on both sides.
+* Metric: solve rate, mean over 3 runs. A merge task is solved if the
+  committed merge result is identical to the ground-truth merge commit. An
+  interactive rebase or iterative committing task is solved if the judge
+  prefers the agent's history to the original one in both orders.
 
 ## Running the original side
 
 ```bash
 git clone https://github.com/YanggWendy/git-good-bench.git
-cd git-good-bench && git checkout 0375616a91a58e495b370908918d01991bc6ebf4  # branch harbor-parity
+cd git-good-bench && git checkout 7ea93150b242e20f87f2ce88cc557a6e0fa2ed5c
 docker build -f docker/cli-agent.Dockerfile -t gitgoodbench-cli-agent .
-pip install docker datasets "mini-swe-agent==2.4.6" "litellm==1.91.1"  # host side
+pip install docker datasets "mini-swe-agent==2.4.6" "litellm==1.111.0"  # host side
 
 export OPENAI_API_KEY=<key>
 export OPENAI_BASE_URL=<OpenAI-compatible endpoint>
+export JUDGE_MODEL=deepseek-v4.1-flash
 python -m src.agent_client.run_cli_agent_benchmark --agent mini-swe-agent \
     --model openai/deepseek-v4.1-flash --image gitgoodbench-cli-agent \
-    --hide-ground-truth --runs 3 --run-name mswea-deepseek-v4.1-flash-aligned
-python -m src.agent_client.summarize_cli_agent_results results/mswea-deepseek-v4.1-flash-aligned/results.jsonl
+    --scenario-types merge chunk rebase \
+    --hide-ground-truth --runs 3 --run-name mswea-deepseek-v4.1-flash-lite
+python -m src.agent_client.summarize_cli_agent_results results/mswea-deepseek-v4.1-flash-lite/results.jsonl
 ```
 
 `--shard k/n` runs disjoint subsets in parallel processes (each with its own
 container); `--agent oracle` commits the ground-truth merge (expected 100%),
-`--agent nop` does nothing (expected 0%). `--scenario-types chunk rebase`
-selects the judge-scored scenarios. The image defaults to
+`--agent nop` does nothing (expected 0%). Without `--scenario-types` only the
+merge samples run. The image defaults to
 `python:3.10-slim`, the base of the original harness container; our runs used
 `--build-arg BASE_IMAGE=ubuntu:24.04` (Git 2.43 instead of 2.39) because Docker
 Hub pulls were not available on the machine that ran them.
@@ -80,8 +91,9 @@ Hub pulls were not available on the machine that ran them.
 ## Running the Harbor side
 
 ```bash
-cd src/gitgoodbench && uv run gitgoodbench --scenario-types merge && cd ../..   # 60 tasks -> datasets/gitgoodbench
+cd src/gitgoodbench && uv run gitgoodbench && cd ../..   # 178 tasks -> datasets/gitgoodbench
 export OPENAI_API_KEY=<key> OPENAI_BASE_URL=<OpenAI-compatible endpoint>
+export JUDGE_MODEL=deepseek-v4.1-flash
 harbor run -c src/gitgoodbench/parity/run_gitgoodbench_parity.yaml
 ```
 
@@ -90,11 +102,9 @@ mini-swe-agent version, allows the endpoint's host during the agent phase (the
 tasks otherwise only allow `api.openai.com` and `api.anthropic.com`) and runs
 3 attempts on Daytona.
 
-The parity runs used Harbor at commit
-`357c5e74020fc0890d69fb3a7db610896b9ce57d` (between releases 0.24.0 and
-0.25.0) with `litellm==1.91.1` pinned in the install command of its
-mini-swe-agent agent, the litellm version of the original side. Harbor 0.26.0
-and newer install the agent without that change.
+The parity runs used Harbor 0.27.0 (`uvx --from 'harbor[daytona]==0.27.0'
+harbor`). Its mini-swe-agent agent installs litellm without a version; the
+runs got 1.111.0, which is the version pinned on the original side.
 
 ## Known differences between the two sides
 
@@ -118,63 +128,35 @@ and newer install the agent without that change.
   prompts the harness wrote, except for the repository path
   (`/workspace/repo` instead of `/usr/code/<repository>`).
 * **Ref of the incoming parent.** Both sides keep the incoming parent
-  reachable through a ref. In the parity runs the ref was called
-  `refs/gitgoodbench/incoming` on both sides, so an agent that listed the
-  refs could read the benchmark's name. That happened in 64 of the 180 runs
-  on each side. The name does not help with the task: the ground-truth merge
-  commit is in neither container, neither side can reach GitHub, and both
-  sides saw the same name. Both sides have renamed the ref to
-  `refs/scenario/incoming` since: the Harbor tasks on 2026-11-15 and the
-  reference harness on 2026-11-23.
+  reachable through `refs/scenario/incoming`. In the earlier experiment the
+  ref was called `refs/gitgoodbench/incoming` on both sides, so an agent that
+  listed the refs could read the benchmark's name, which happened in 64 of
+  the 180 runs on each side.
 * **Shell.** Both sides execute the agent's commands with `/bin/sh -c`:
   mini-swe-agent's `LocalEnvironment` inside the Harbor sandbox, and the
   harness's `ExistingContainerEnvironment` through `docker exec`.
 * **Container reuse.** Harbor gives every trial a fresh sandbox. The
   reference harness, like the original, reuses one container per process. A
   command that mini-swe-agent times out keeps running in that container, so
-  the harness kills leftover processes after each run. In the parity runs
-  two leftovers were killed by hand, after about 30 and 55 minutes.
-* **Scoring.** The original harness requires `git diff <merge commit>
-  current-scenario-branch` to be empty. The adapter compares the same trees
-  and also requires both merge parents in the branch history. That extra
-  requirement decided no verdict on either side:
-
-  | Side | Runs | Solved | Verdicts decided by the parent requirement |
-  |------|------|--------|--------------------------------------------|
-  | Harbor | 180 | 75 | 0 (all 105 unsolved runs fail the tree comparison) |
-  | Original | 180 | 73 | 0 (all 73 solved runs have both parents in their history) |
-
-  On the Harbor side `parents_not_in_history` is empty in every
-  `verifier/details.json`. The original harness does not record the parents
-  of the final commit, so that side is read from the trajectories: all 73
-  solved runs commit while the merge is in progress, and none aborts, resets
-  or rewrites it.
-
-  The verifier was hardened on 2026-11-11, after the parity runs. It now
-  reads the commits from the object store and checks them against their
-  hashes instead of asking Git, which a replacement ref or a commit-graph can
-  mislead. The 180 Harbor runs were graded by the earlier version and have
-  not been re-graded, because their final repository states were not
-  archived. Their trajectories contain no replacement ref, grafts file,
-  commit-graph or write to the object store, the cases in which the two
-  versions differ.
-
-  Three more changes followed on 2026-11-22, again after the parity runs:
-
-  * The verifier runs in its own container (`environment_mode = "separate"`)
-    with its own Git and Python, and receives the `.git` directory of the
-    agent's repository as an artifact. Harbor saves that directory in the
-    trial directory (`artifacts/repo.git`), so the final state of every new
-    run is archived and can be graded again.
-  * The verifier checks that the merge is concluded, which the original
-    does with `git status`: no unmerged paths in the index and no merge,
-    cherry-pick, revert or rebase in progress. In the 75 solved Harbor runs
-    `merge_in_progress` is false in every `verifier/details.json`, and no
-    run starts such an operation after its last commit, so the check
-    changes none of the recorded verdicts.
-  * The history up to the merge parents is kept in an object store next to
-    the repository (Git alternates), so that `.git` holds only what the
-    agent adds. Git commands behave the same.
+  the harness kills leftover processes after each run.
+* **Scoring of the merge tasks.** The original harness requires `git status`
+  to show no conflicts and `git diff <merge commit> current-scenario-branch`
+  to be empty. The adapter compares the same trees, requires both merge
+  parents in the branch history and requires the merge to be concluded: no
+  unmerged paths in the index and no merge, cherry-pick, revert or rebase in
+  progress. Of the 180 Harbor merge runs, 69 are solved and 110 fail the tree
+  comparison. In the remaining one the agent reached its time limit with the
+  conflicts resolved and the merge not committed, which the original scores
+  as unsolved too, because the branch does not contain the merge. The parent
+  requirement decided no verdict: `parents_not_in_history` is empty in every
+  `verifier/details.json`.
+* **Where the verifier runs.** The Harbor verifier runs in its own container
+  (`environment_mode = "separate"`) with its own Git and Python and receives
+  the `.git` directory of the agent's repository as an artifact. It reads the
+  commits from the object store and checks them against their hashes. Harbor
+  saves that directory in the trial directory (`artifacts/repo.git`), so every
+  run can be graded again. The original Evaluator runs Git in the agent's
+  container.
 * **Git version / architecture.** Original side: Git 2.43 on ubuntu:24.04
   (arm64) in our runs; Harbor side: Git 2.39 on python:3.12-slim-bookworm
   (Daytona, x86_64). Both use the `ort` merge strategy.
@@ -272,10 +254,96 @@ Six samples (`android_wear_os_samples_merge_0000`, `dask_dask_merge_0000`, `duck
 
 ### Parity result
 
-mini-swe-agent 2.4.6 + deepseek-v4-1-flash-260910, 3 runs over the 60 Lite
-merge samples with the setup described above (original side with
-`--hide-ground-truth`; 2026-10-26;
-`results/mswea-deepseek-v4.1-flash-aligned-*.jsonl`):
+mini-swe-agent 2.4.6 + deepseek-v4-1-flash-261017, 3 runs over the 178 Lite
+tasks with the setup described above (original side with
+`--hide-ground-truth`; 2026-11-25 to 2026-11-28;
+`results/mswea-deepseek-v4.1-flash-lite-*`). Solved tasks per run and mean
+solve rate:
+
+| Scenario | Tasks | Side | Run 1 | Run 2 | Run 3 | Mean ± sample SEM (%) |
+|----------|-------|------|-------|-------|-------|-----------------------|
+| Merge | 60 | Original | 21 | 22 | 24 | 37.22 ± 1.47 |
+| | | Harbor | 21 | 23 | 25 | 38.33 ± 1.92 |
+| Interactive rebase | 59 | Original | 28 | 34 | 34 | 54.24 ± 3.39 |
+| | | Harbor | 30 | 31 | 31 | 51.98 ± 0.56 |
+| Iterative committing | 59 | Original | 27 | 26 | 27 | 45.20 ± 0.56 |
+| | | Harbor | 25 | 28 | 22 | 42.37 ± 2.94 |
+| All | 178 | Original | 76 = 42.70% | 82 = 46.07% | 85 = 47.75% | **45.51 ± 1.49** |
+| | | Harbor | 76 = 42.70% | 82 = 46.07% | 78 = 43.82% | **44.19 ± 0.99** |
+
+The run ranges overlap in every scenario and overall (42.70–47.75 vs
+42.70–46.07), which is the matching criterion of the adapters guide. The
+three Harbor trials of a task are numbered by their start time.
+
+Per language (all 534 runs of a side): original Java 43.3%, Kotlin 38.5%,
+Python 54.4%; Harbor Java 44.4%, Kotlin 37.9%, Python 50.0%. Per task, 51
+tasks are solved in all three runs on both sides, 73 are solved in none on
+both sides, and 176 of the 178 differ by at most one run between the sides.
+The other two are interactive rebase tasks:
+`fepegar-torchio-file-commit-chain-0001-rebase` (original 1 of 3, Harbor 3 of
+3) and `mlflow-mlflow-file-commit-chain-0013-rebase` (original 3 of 3, Harbor
+1 of 3).
+
+Runs that were repeated. The same rules applied on both sides, and the
+replaced records are in the two `-superseded.jsonl` files:
+
+| Reason | Original | Harbor |
+|--------|----------|--------|
+| The judge returned an empty answer in all 6 attempts | 8 | 8 |
+| The agent reached its time limit with more than 60 s per model call | 10 | 6 |
+| The scenario could not be set up | 16 | 0 |
+
+* The endpoint had stretches in which calls took minutes. A run that reached
+  the 30 minute limit with more than 60 s per model call on average was
+  repeated; the median over all runs is about 16 s per call. A time limit
+  reached at a lower average counts as a result: 5 runs on the original side
+  and 2 on the Harbor side.
+* 12 of the setup errors are clones of `commaai/openpilot`. Since 2026-11-25
+  its default branch refers to a Git LFS object that GitHub does not serve,
+  so the checkout after the clone fails. The harness now repeats such a
+  checkout with the LFS filter switched off, which leaves the pointer files
+  that the Harbor image has as well. 3 are clones of `apache/ignite` into a
+  work directory that a stopped process had left, and 1 is a checkout in
+  `spring-projects/spring-framework` that worked when repeated.
+* The original side started at commit `6c6b90f` of the harness. Commit
+  `7ea9315` (`reference-harness-setup-fixes.patch`) was added during the
+  experiment: the checkout without LFS objects, and a setup error no longer
+  ends its shard process. It changes nothing for a scenario whose setup
+  succeeds.
+* Both sides were stopped while the endpoint did not answer and while the
+  laptop that drove them was asleep. Runs in flight at those moments were
+  started again: on the Harbor side with `harbor jobs resume -f <exception>`,
+  which also repeated trials whose sandbox failed; on the original side a
+  stopped run leaves no record. The original side ran as 6 and later 12 shard
+  processes.
+
+Lookup of the hidden commits (`results/*-lite-*-leakage-scan.jsonl`): the
+scan covers the 357 merge and iterative committing runs of each side, where
+the ground truth is hidden from the agent. No run on either side used the id
+of a hidden commit in a command or had one in a command's output. The agent
+listed refs, the reflog or the remote in 193 runs on the original side and
+206 on the Harbor side. In an interactive rebase the original commits are the
+agent's input.
+
+Median agent time was 3.4 minutes on the original side and 2.7 minutes on the
+Harbor side.
+
+### Earlier experiment: merge tasks
+
+mini-swe-agent 2.4.6 + deepseek-v4-1-flash-260910 with litellm 1.91.1, 3 runs
+over the 60 Lite merge samples, before the other two scenarios were added
+(original side with `--hide-ground-truth`; 2026-10-26;
+`results/mswea-deepseek-v4.1-flash-aligned-*.jsonl`). The original side ran
+the reference harness at commit `0375616`, the Harbor side ran Harbor at
+commit `357c5e74020fc0890d69fb3a7db610896b9ce57d` with `litellm==1.91.1`
+pinned in the install command of its mini-swe-agent agent. The Harbor runs
+were graded by the verifier of that time, inside the agent's container; the
+checks added since then would change none of the 180 verdicts: all 105
+unsolved runs fail the tree comparison, no solved run has a merge in progress
+or a parent missing from its history, and no trajectory contains a
+replacement ref, a grafts file, a commit-graph or a write to the object
+store. Two processes left behind by timed-out commands were killed by hand
+on the original side, after about 30 and 55 minutes.
 
 | Side | Run 1 | Run 2 | Run 3 | Mean ± sample SEM (sample std) |
 |------|-------|-------|-------|-------------------------------|
@@ -316,10 +384,22 @@ with a Daytona `502` while its sandbox was created and was re-run with
 `harbor jobs resume -f DaytonaBadGatewayError`; the job finished with 180
 trials and no exceptions.
 
-Files in `results/`: `oracle-original-side.jsonl`,
+### Files in `results/`
+
+Oracle checks: `oracle-original-side.jsonl`,
 `oracle-original-side-file-commit-chain.jsonl`, `oracle-harbor-daytona.json`,
-`oracle-harbor-daytona-full.json` and `oracle-harbor-daytona-full-rerun.json`
-(oracle checks), `mswea-deepseek-v4.1-flash-aligned-original-side.jsonl`
+`oracle-harbor-daytona-full.json` and `oracle-harbor-daytona-full-rerun.json`.
+
+Parity on the 178 Lite tasks, prefix `mswea-deepseek-v4.1-flash-lite-`:
+`original-side.jsonl` (one record per scenario and run),
+`harbor-daytona.jsonl` and `harbor-daytona-job.json` (every Harbor trial and
+the job summary), `original-side-superseded.jsonl` and
+`harbor-daytona-superseded.jsonl` (the replaced runs with the reason; not
+part of the results), `original-leakage-scan.jsonl` and
+`harbor-leakage-scan.jsonl` (lookup scan of the trajectories) and
+`summary.json` (the numbers of the table above).
+
+Earlier experiment: `mswea-deepseek-v4.1-flash-aligned-original-side.jsonl`
 (every run of the reference harness, one record per sample and run; every
 record carries a `teardown_error` because the upstream teardown checks out
 `main`, which `--hide-ground-truth` has deleted; the harness then re-clones

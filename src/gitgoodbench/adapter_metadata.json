@@ -30,20 +30,20 @@
       {
         "split": "lite",
         "adapted_benchmark_size": 178,
-        "parity_benchmark_size": 60,
-        "parity_sampling_rate": 0.3371,
+        "parity_benchmark_size": 178,
+        "parity_sampling_rate": 1.0,
         "registry_benchmark_size": 0,
         "added_agents": [
           "None"
         ],
         "parity_matching_agents": [
-          "mini-swe-agent@2.4.6+deepseek-v4-1-flash-260910"
+          "mini-swe-agent@2.4.6+deepseek-v4-1-flash-261017"
         ],
         "parity_unmatching_agents": [
           "None"
         ],
-        "parity_costs": "$13",
-        "notes": "178 tasks: 60 merge, 59 interactive rebase and 59 iterative committing; one file_commit_chain sample of Lite cannot be set up by the original harness and is excluded. Oracle 178/178 with ORACLE_MODE=true. Parity against the reference harness in parity/ covers the 60 merge tasks: both sides ran mini-swe-agent 2.4.6 with deepseek-v4-1-flash-260910, 3 runs. The parity runs of the two judge-scored scenarios are not done yet. registry_benchmark_size is 0 until the dataset PR is merged. parity_costs is an estimate from the token usage of the 360 trajectories at DeepSeek's list prices of 2026-11-15: the sponsored API access is not billed per call, and sandbox compute is not included."
+        "parity_costs": "$37",
+        "notes": "178 tasks: 60 merge, 59 interactive rebase and 59 iterative committing; one file_commit_chain sample of Lite cannot be set up by the original harness and is excluded. Oracle 178/178 with ORACLE_MODE=true. Parity against the reference harness in parity/ covers all 178 tasks: both sides ran mini-swe-agent 2.4.6 with deepseek-v4-1-flash-261017, which was also the LLM judge, 3 runs. An earlier experiment on the 60 merge tasks used deepseek-v4-1-flash-260910. registry_benchmark_size is 0 until the dataset PR is merged. parity_costs is an estimate from the token usage of the agent trajectories at DeepSeek's list prices of 2026-11-15: $13 for the 360 runs of the earlier experiment and $24 for the 1,068 runs of the current one at the peak rate. The sponsored API access is not billed per call; judge calls, replaced runs and sandbox compute are not included."
       }
     ]
   }

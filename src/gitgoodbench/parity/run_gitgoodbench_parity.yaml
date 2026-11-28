@@ -2,16 +2,18 @@
 #
 #   harbor run -c src/gitgoodbench/parity/run_gitgoodbench_parity.yaml
 #
-# mini-swe-agent 2.4.6 with deepseek-v4-1-flash-260910 (requested as
-# deepseek-v4.1-flash, chat completions via litellm), 3 runs over the 60
-# GitGoodBench Lite merge tasks on Daytona. The environment must provide
-# OPENAI_API_KEY and OPENAI_BASE_URL for an OpenAI-compatible endpoint. The
-# reference harness on the original side runs the same mini-swe-agent version
-# and model. README.md in this directory describes both sides and gives the
-# Harbor version of the parity runs.
+# mini-swe-agent 2.4.6 with deepseek-v4-1-flash-261017 (requested as
+# deepseek-v4.1-flash, chat completions via litellm), 3 runs over the 178
+# GitGoodBench Lite tasks on Daytona. The environment must provide
+# OPENAI_API_KEY and OPENAI_BASE_URL for an OpenAI-compatible endpoint, and
+# JUDGE_MODEL=deepseek-v4.1-flash for the judge of the interactive rebase and
+# iterative committing tasks, which is asked through the same endpoint. The
+# reference harness on the original side runs the same mini-swe-agent version,
+# model and judge. README.md in this directory describes both sides and gives
+# the Harbor version of the parity runs.
 jobs_dir: jobs
 n_attempts: 3
-n_concurrent_trials: 8
+n_concurrent_trials: 16
 environment:
   type: daytona
   force_build: false
@@ -24,8 +26,8 @@ agents:
     # The agent phase only allows model APIs (task.toml). This adds the host of
     # the endpoint the parity runs used; replace it with your endpoint's host.
     extra_allowed_hosts:
-      - app-us.ppapi.ai
+      - app.ppapi.ai
 datasets:
-  # The merge tasks, which the recorded parity runs cover. Generate with:
-  # cd src/gitgoodbench && uv run gitgoodbench --scenario-types merge
+  # The 178 Lite tasks. Generate with:
+  # cd src/gitgoodbench && uv run gitgoodbench
   - path: datasets/gitgoodbench

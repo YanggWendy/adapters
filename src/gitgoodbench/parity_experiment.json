@@ -2,12 +2,99 @@
   {
     "adapter_name": "gitgoodbench",
     "agent": "mini-swe-agent@2.4.6",
+    "model": "deepseek-v4-1-flash-261017",
+    "date": "2026-11-28",
+    "adapted_benchmark_size": 178,
+    "parity_benchmark_size": 178,
+    "number_of_runs": 3,
+    "notes": "All of GitGoodBench Lite as adapted: 60 merge, 59 interactive rebase and 59 iterative committing tasks, 3 runs on each side. The released baseline agent cannot be run, so the original side is a reference harness (original_parity_repo; parity/reference-harness.patch, parity/reference-harness-file-commit-chain.patch and parity/reference-harness-setup-fixes.patch on JetBrains-Research/git-good-bench@b11ae6cd92be2b8b96e237d379427e04ad59c455) that runs the same CLI agent in the original scenario container with the original setup and scoring. Both sides: mini-swe-agent 2.4.6 with litellm 1.111.0, deepseek-v4-1-flash-261017 (requested as deepseek-v4.1-flash) as the agent's model and as the LLM judge of the two judge-scored scenarios (JUDGE_MODEL=deepseek-v4.1-flash), 30 minute agent timeout, same prompts. Harbor side: Harbor 0.27.0 on Daytona. A run was repeated, by the same rules on both sides, when the judge gave no answer or when the agent reached its time limit with more than 60 s per model call; the replaced runs are in the -superseded result files. The run settings, these rules and the differences between the two sides are in parity/README.md. Result files: https://huggingface.co/datasets/yanggwendy/gitgoodbench-parity, until the shared parity repository accepts uploads again.",
+    "original_parity_repo": "https://github.com/YanggWendy/git-good-bench/tree/7ea93150b242e20f87f2ce88cc557a6e0fa2ed5c",
+    "adapter_pr": [
+      "https://github.com/harbor-framework/adapters/pull/78",
+      "https://github.com/harbor-framework/harbor/pull/3327"
+    ],
+    "dataset_pr": [
+      "https://github.com/harbor-framework/harbor-datasets/pull/277"
+    ],
+    "parity_pr": [
+      "https://huggingface.co/datasets/harborframework/parity-experiments/discussions/281"
+    ],
+    "metrics": [
+      {
+        "benchmark_name": "GitGoodBench Lite",
+        "metric": "Solve rate (%)",
+        "original": "45.51 ± 1.4864",
+        "harbor": "44.19 ± 0.9909",
+        "original_runs": [
+          42.7,
+          46.07,
+          47.75
+        ],
+        "harbor_runs": [
+          42.7,
+          46.07,
+          43.82
+        ]
+      },
+      {
+        "benchmark_name": "GitGoodBench Lite (merge)",
+        "metric": "Solve rate (%)",
+        "original": "37.22 ± 1.4699",
+        "harbor": "38.33 ± 1.9245",
+        "original_runs": [
+          35.0,
+          36.67,
+          40.0
+        ],
+        "harbor_runs": [
+          35.0,
+          38.33,
+          41.67
+        ]
+      },
+      {
+        "benchmark_name": "GitGoodBench Lite (interactive rebase)",
+        "metric": "Solve rate (%)",
+        "original": "54.24 ± 3.3898",
+        "harbor": "51.98 ± 0.5650",
+        "original_runs": [
+          47.46,
+          57.63,
+          57.63
+        ],
+        "harbor_runs": [
+          50.85,
+          52.54,
+          52.54
+        ]
+      },
+      {
+        "benchmark_name": "GitGoodBench Lite (iterative committing)",
+        "metric": "Solve rate (%)",
+        "original": "45.20 ± 0.5650",
+        "harbor": "42.37 ± 2.9357",
+        "original_runs": [
+          45.76,
+          44.07,
+          45.76
+        ],
+        "harbor_runs": [
+          42.37,
+          47.46,
+          37.29
+        ]
+      }
+    ]
+  },
+  {
+    "adapter_name": "gitgoodbench",
+    "agent": "mini-swe-agent@2.4.6",
     "model": "deepseek-v4-1-flash-260910",
     "date": "2026-10-27",
     "adapted_benchmark_size": 178,
     "parity_benchmark_size": 60,
     "number_of_runs": 3,
-    "notes": "The released baseline agent cannot be run, so the original side is a reference harness (original_parity_repo; parity/reference-harness.patch on JetBrains-Research/git-good-bench@b11ae6cd92be2b8b96e237d379427e04ad59c455) that runs the same CLI agent in the original scenario container with the original setup and scoring. Both sides: mini-swe-agent 2.4.6 with litellm 1.91.1, deepseek-v4-1-flash-260910 (requested as deepseek-v4.1-flash), 30 minute agent timeout, same prompt, 3 runs over the 60 Lite merge samples; the 118 interactive rebase and iterative committing tasks were added afterwards and have no parity run yet. Harbor side: harbor-framework/harbor at 357c5e74020fc0890d69fb3a7db610896b9ce57d on Daytona. The run settings and the differences between the two sides are in parity/README.md. Result files: https://huggingface.co/datasets/yanggwendy/gitgoodbench-parity, until the shared parity repository accepts uploads again.",
+    "notes": "Earlier experiment on the 60 Lite merge tasks, before the interactive rebase and iterative committing tasks were added; the entry of 2026-11-28 covers all 178 tasks. The released baseline agent cannot be run, so the original side is a reference harness (original_parity_repo; parity/reference-harness.patch on JetBrains-Research/git-good-bench@b11ae6cd92be2b8b96e237d379427e04ad59c455) that runs the same CLI agent in the original scenario container with the original setup and scoring. Both sides: mini-swe-agent 2.4.6 with litellm 1.91.1, deepseek-v4-1-flash-260910 (requested as deepseek-v4.1-flash), 30 minute agent timeout, same prompt, 3 runs over the 60 Lite merge samples. Harbor side: harbor-framework/harbor at 357c5e74020fc0890d69fb3a7db610896b9ce57d on Daytona. The run settings and the differences between the two sides are in parity/README.md. Result files: https://huggingface.co/datasets/yanggwendy/gitgoodbench-parity, until the shared parity repository accepts uploads again.",
     "original_parity_repo": "https://github.com/YanggWendy/git-good-bench/tree/0375616a91a58e495b370908918d01991bc6ebf4",
     "adapter_pr": [
       "https://github.com/harbor-framework/adapters/pull/78",

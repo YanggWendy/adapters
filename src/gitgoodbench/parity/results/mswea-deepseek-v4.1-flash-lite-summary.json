@@ -1,0 +1,113 @@
+{
+  "tasks": 178,
+  "scenarios": {
+    "merge": {
+      "tasks": 60,
+      "original": {
+        "runs": [
+          35.0,
+          36.67,
+          40.0
+        ],
+        "mean": 37.22,
+        "sem": 1.4699
+      },
+      "harbor": {
+        "runs": [
+          35.0,
+          38.33,
+          41.67
+        ],
+        "mean": 38.33,
+        "sem": 1.9245
+      },
+      "agreement": {
+        "same": 52,
+        "within_one": 60,
+        "opposite": [],
+        "mean_difference": 0.033
+      }
+    },
+    "rebase": {
+      "tasks": 59,
+      "original": {
+        "runs": [
+          47.46,
+          57.63,
+          57.63
+        ],
+        "mean": 54.24,
+        "sem": 3.3898
+      },
+      "harbor": {
+        "runs": [
+          50.85,
+          52.54,
+          52.54
+        ],
+        "mean": 51.98,
+        "sem": 0.565
+      },
+      "agreement": {
+        "same": 43,
+        "within_one": 57,
+        "opposite": [],
+        "mean_difference": -0.068
+      }
+    },
+    "chunk": {
+      "tasks": 59,
+      "original": {
+        "runs": [
+          45.76,
+          44.07,
+          45.76
+        ],
+        "mean": 45.2,
+        "sem": 0.565
+      },
+      "harbor": {
+        "runs": [
+          42.37,
+          47.46,
+          37.29
+        ],
+        "mean": 42.37,
+        "sem": 2.9357
+      },
+      "agreement": {
+        "same": 46,
+        "within_one": 59,
+        "opposite": [],
+        "mean_difference": -0.085
+      }
+    },
+    "all": {
+      "tasks": 178,
+      "original": {
+        "runs": [
+          42.7,
+          46.07,
+          47.75
+        ],
+        "mean": 45.51,
+        "sem": 1.4864
+      },
+      "harbor": {
+        "runs": [
+          42.7,
+          46.07,
+          43.82
+        ],
+        "mean": 44.19,
+        "sem": 0.9909
+      },
+      "agreement": {
+        "same": 141,
+        "within_one": 176,
+        "opposite": [],
+        "mean_difference": -0.039
+      }
+    }
+  }
+}
