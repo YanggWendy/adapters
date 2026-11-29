@@ -52,10 +52,19 @@ evaluation logic.
   prompt template.
 * Model: `deepseek-v4-1-flash-261017` (a reasoning model), requested on both
   sides as `deepseek-v4.1-flash` over the chat completions API; all 1,068 runs
-  report the dated id.
+  report the dated id. `deepseek-v4.1-flash` is an alias: in October it was
+  served by `deepseek-v4-1-flash-260910`. The endpoint lists no dated id for
+  this model, so a reproduction cannot pin it and should check the id its
+  runs report.
 * Judge: the same model on both sides (`JUDGE_MODEL=deepseek-v4.1-flash`),
   asked through the same endpoint. The default judge, `gpt-4o`, was not
-  available on that endpoint.
+  available on that endpoint. The runs did not record which id served the
+  judge. The 16 judge requests that ended without an answer, 8 on each side
+  between 2026-11-25 and 2026-11-28, quote the endpoint's reply, and it names
+  `deepseek-v4-1-flash-261017`. The verifier and the harness now write the id
+  to `details.json` (`judge.served_models`) and `evaluation.json`
+  (`judge_served_models`); for the harness this is commit `e36dbae`
+  (`reference-harness-judge-model.patch`), added after the runs.
 * Agent time limit: 30 minutes on both sides.
 * Metric: solve rate, mean over 3 runs. A merge task is solved if the
   committed merge result is identical to the ground-truth merge commit. An
@@ -165,6 +174,21 @@ runs got 1.111.0, which is the version pinned on the original side.
   changes checkouts of repositories with paths that differ only by case
   (argilla) and breaks deleting tags that differ only by case. The parity
   runs used a case-sensitive APFS volume. The Harbor side runs on Linux.
+* **Python in the container.** The Harbor image is built on
+  `python:3.12-slim-bookworm` and has Python. The original-side container of
+  our runs was built on `ubuntu:24.04` (see above) and has none; the default
+  base of the harness, `python:3.10-slim`, has it. Agents try Python to edit
+  files on both sides. `python: not found` appears in 175 of the 180 merge
+  runs, 56 of the 177 interactive rebase runs and 128 of the 177 iterative
+  committing runs of the original side, and in no Harbor run. Those agents
+  went on with shell tools.
+* **Rebase on the bind mount.** In 111 of the 177 interactive rebase runs of
+  the original side a step of the rebase stopped with `Your local changes to
+  the following files would be overwritten by merge`. No Harbor run shows the
+  message.
+  We did not track down the cause. The clone of the original side is a bind
+  mount from the macOS host; the Harbor repository is on the container's own
+  filesystem. 54 of those 111 runs are solved, and 42 of the other 66.
 
 ## Interactive rebase and iterative committing
 
@@ -248,7 +272,7 @@ Oracle and negative control (environment and verifier check, 1 run each):
 | Side | Oracle | No-op agent |
 |------|--------|-------------|
 | Original (reference harness) | merge 60/60 (`results/oracle-original-side.jsonl`, 2026-10-18). Interactive rebase 59/59 and iterative committing 59/59 with `--oracle-mode` (`results/oracle-original-side-file-commit-chain.jsonl`, 2026-11-24 UTC). The file also holds the excluded sample: its rebase ends with the setup error `cannot rebase: You have unstaged changes` | 0/2 on the smoke samples |
-| Harbor adapter (Daytona) | 178/178, no exceptions: merge 60/60, interactive rebase 59/59, iterative committing 59/59 (`results/oracle-harbor-daytona.json`, 2026-11-23, Harbor 0.27.0, `ORACLE_MODE=true`, on the registered tasks). Full split: 1,343/1,343, of which 1,342 in `results/oracle-harbor-daytona-full.json` and one in `results/oracle-harbor-daytona-full-rerun.json` (see the adapter README) | 0 on the negative controls in the adapter README |
+| Harbor adapter (Daytona) | 178/178, no exceptions: merge 60/60, interactive rebase 59/59, iterative committing 59/59 (`results/oracle-harbor-daytona.json`, 2026-11-29 UTC, Harbor 0.27.0, `ORACLE_MODE=true`, on the tasks as registered). Full split: 1,343/1,343, of which 1,342 in `results/oracle-harbor-daytona-full.json` and one in `results/oracle-harbor-daytona-full-rerun.json` (see the adapter README) | 0 on the negative controls in the adapter README |
 
 Six samples (`android_wear_os_samples_merge_0000`, `dask_dask_merge_0000`, `duckduckgo_android_merge_0003`, `farama_foundation_gymnasium_merge_0000`, `jetbrains_exposed_merge_0004`, `vitorpamplona_amethyst_merge_0002`) have a scenario commit that is no longer reachable from any branch of the repository, so the original clone-based setup cannot check it out; the reference harness fetches such commits by id (`ensure_scenario_commits`), which is what the Harbor task images do. Without that fallback these six samples would fail on the original side.
 
@@ -282,7 +306,22 @@ both sides, and 176 of the 178 differ by at most one run between the sides.
 The other two are interactive rebase tasks:
 `fepegar-torchio-file-commit-chain-0001-rebase` (original 1 of 3, Harbor 3 of
 3) and `mlflow-mlflow-file-commit-chain-0013-rebase` (original 3 of 3, Harbor
-1 of 3).
+1 of 3). The saved trajectories of both point to variation of the agent from
+run to run. The prompts and the original history shown to the judge are the
+same on both sides, apart from the length of abbreviated ids. In the torchio
+task the six runs group the changes in different ways, and the judge
+preferred four of the six histories in both orders. In the mlflow task the
+original commits import a module that does not exist, and the agent tried to
+repair that in several runs. In one Harbor run it amended the commit the
+scenario starts from, so the branch no longer led back to it and was not
+judged; in another the judge chose the first history in both orders. No two
+runs with the same history got different verdicts.
+
+Order of the runs. Before the experiment each side ran one task of each
+scenario as a check (2026-11-25 06:54 UTC). The three runs over all 178 tasks
+were then started together on both sides at 07:00 UTC, as one Harbor job with
+`n_attempts: 3` and one harness call with `--runs 3`. There was no single
+full run in between. The merge tasks had a full experiment in October (below).
 
 Runs that were repeated. The same rules applied on both sides, and the
 replaced records are in the two `-superseded.jsonl` files:
@@ -316,6 +355,26 @@ replaced records are in the two `-superseded.jsonl` files:
   which also repeated trials whose sandbox failed; on the original side a
   stopped run leaves no record. The original side ran as 6 and later 12 shard
   processes.
+
+How much the rerun rules matter
+(`results/mswea-deepseek-v4.1-flash-lite-rerun-sensitivity.json`, computed
+from the result files and the superseded records). For every task and run the
+first record in time that a rule counts is the result, so a replaced run and
+its replacement are never both counted:
+
+| Rule | Original | Harbor | Harbor − original | Outcomes that change |
+|------|----------|--------|-------------------|----------------------|
+| As reported | 45.51 ± 1.49 | 44.19 ± 0.99 | −1.32 | |
+| A slow time limit counts, with the verdict the run was graded with | 45.32 ± 1.35 | 43.82 ± 1.17 | −1.50 | 9 of 1,068 |
+| A slow time limit counts as unsolved | 44.76 ± 1.60 | 43.63 ± 0.99 | −1.13 | 11 of 1,068 |
+| Only setup errors are replaced; a run whose judge gave no answer counts as unsolved | 45.13 ± 1.53 | 43.82 ± 0.97 | −1.31 | 10 of 1,068 |
+
+The run ranges of the two sides overlap under every rule, overall and in
+every scenario. The merge and interactive rebase numbers do not change; the
+iterative committing rate is between 42.94 and 45.20 on the original side and
+between 40.68 and 42.37 on the Harbor side. In the 16 runs without an answer
+the model returned reasoning text and no content. The other runs of the same
+tasks were judged.
 
 Lookup of the hidden commits (`results/*-lite-*-leakage-scan.jsonl`): the
 scan covers the 357 merge and iterative committing runs of each side, where
@@ -396,8 +455,14 @@ Parity on the 178 Lite tasks, prefix `mswea-deepseek-v4.1-flash-lite-`:
 the job summary), `original-side-superseded.jsonl` and
 `harbor-daytona-superseded.jsonl` (the replaced runs with the reason; not
 part of the results), `original-leakage-scan.jsonl` and
-`harbor-leakage-scan.jsonl` (lookup scan of the trajectories) and
-`summary.json` (the numbers of the table above).
+`harbor-leakage-scan.jsonl` (lookup scan of the trajectories),
+`summary.json` (the numbers of the table above) and
+`rerun-sensitivity.json` (the result under other rerun rules).
+
+Judge checks with the judge of the parity runs, on histories saved by the
+Harbor trials: `judge-controls.json` (histories that should not be solved)
+and `judge-repeatability.json` (saved histories judged once more). The
+adapter README, Notes & Caveats, gives the outcomes.
 
 Earlier experiment: `mswea-deepseek-v4.1-flash-aligned-original-side.jsonl`
 (every run of the reference harness, one record per sample and run; every

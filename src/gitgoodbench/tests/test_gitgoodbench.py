@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tomllib
+import types
 from pathlib import Path
 
 import pytest
@@ -18,6 +19,8 @@ sys.path.insert(0, str(ADAPTER_SRC))
 
 from gitgoodbench.adapter import (  # noqa: E402
     EXCLUDED_SAMPLES,
+    HF_DATASETS,
+    HF_REVISIONS,
     ConflictSection,
     GitGoodBenchAdapter,
     GitGoodBenchTask,
@@ -139,6 +142,26 @@ def test_normalize_task_id_accepts_harbor_names_and_source_ids():
 
 
 @pytest.mark.unit
+def test_source_datasets_are_read_at_the_pinned_revisions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    calls = []
+
+    def load_dataset(name: str, split: str, revision: str) -> list:
+        calls.append((name, split, revision))
+        return []
+
+    fake = types.ModuleType("datasets")
+    fake.load_dataset = load_dataset
+    monkeypatch.setitem(sys.modules, "datasets", fake)
+
+    for split in HF_DATASETS:
+        GitGoodBenchAdapter(tmp_path, split=split)._load_rows()
+
+    assert calls == [(HF_DATASETS[s], "train", HF_REVISIONS[s]) for s in HF_DATASETS]
+    assert all(re.fullmatch("[0-9a-f]{40}", r) for r in HF_REVISIONS.values())
+
+
 def test_select_tasks_rejects_unknown_ids(tmp_path: Path):
     adapter = GitGoodBenchAdapter(output_dir=tmp_path, task_ids=["nope"])
     with pytest.raises(ValueError, match="Unknown task ids: nope"):

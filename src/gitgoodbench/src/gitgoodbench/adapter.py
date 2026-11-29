@@ -57,6 +57,12 @@ HF_DATASETS = {
     "lite": "JetBrains/git_good_bench-lite",
     "full": "JetBrains/git_good_bench",
 }
+# The revisions the tasks were generated from. Both are the newest revision of
+# their dataset on 2026-11-28; the data files last changed in March 2025.
+HF_REVISIONS = {
+    "lite": "086d113d9e584ad0dde7cd08a693b17546800f2d",
+    "full": "09ea69bd80fe88ad86a0919fc57b0eb357b6b04f",
+}
 SCENARIO_MERGE = "merge"
 SCENARIO_REBASE = "rebase"
 SCENARIO_CHUNK = "chunk"
@@ -472,7 +478,13 @@ class GitGoodBenchAdapter:
 
         from datasets import load_dataset
 
-        return list(load_dataset(HF_DATASETS[self.split], split="train"))
+        return list(
+            load_dataset(
+                HF_DATASETS[self.split],
+                split="train",
+                revision=HF_REVISIONS[self.split],
+            )
+        )
 
     def _source_name(self) -> str:
         if self.dataset_path is not None:

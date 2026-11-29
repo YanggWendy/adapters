@@ -1,0 +1,727 @@
+{
+ "judge": {
+  "model": "deepseek-v4.1-flash",
+  "base_url": "https://app.ppapi.ai/v1",
+  "served_models": [
+   "deepseek-v4-1-flash-261017"
+  ]
+ },
+ "summary": {
+  "judged_again": 46,
+  "errors": 2,
+  "same_reward": 43,
+  "same_pair_of_verdicts": 39,
+  "by_scenario_reward_then_reward_again": {
+   "chunk: 0 -> 0": 11,
+   "chunk: 1 -> 0": 1,
+   "chunk: 1 -> 1": 10,
+   "rebase: 0 -> 0": 10,
+   "rebase: 0 -> 1": 2,
+   "rebase: 1 -> 1": 12
+  }
+ },
+ "results": [
+  {
+   "trial": "activiti-activiti-file-commit-ch__B5aAkgU",
+   "task": "activiti-activiti-file-commit-chain-0001-rebase",
+   "kind": "rebase",
+   "reward_in_the_run": 1,
+   "verdicts_in_the_run": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ],
+   "reward_again": 1,
+   "verdicts_again": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ]
+  },
+  {
+   "trial": "activiti-activiti-file-commit-ch__LEAXTDP",
+   "task": "activiti-activiti-file-commit-chain-0001-chunk",
+   "kind": "chunk",
+   "reward_in_the_run": 1,
+   "verdicts_in_the_run": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ],
+   "reward_again": 1,
+   "verdicts_again": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ]
+  },
+  {
+   "trial": "apache-dubbo-file-commit-chain-0__HbgoRf7",
+   "task": "apache-dubbo-file-commit-chain-0000-chunk",
+   "kind": "chunk",
+   "reward_in_the_run": 0,
+   "verdicts_in_the_run": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ],
+   "reward_again": 0,
+   "verdicts_again": [
+    "HISTORY-2",
+    "HISTORY-2"
+   ]
+  },
+  {
+   "trial": "apache-dubbo-file-commit-chain-0__LgenebX",
+   "task": "apache-dubbo-file-commit-chain-0000-rebase",
+   "kind": "rebase",
+   "reward_in_the_run": 1,
+   "verdicts_in_the_run": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ],
+   "reward_again": 1,
+   "verdicts_again": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ]
+  },
+  {
+   "trial": "apache-hbase-file-commit-chain-0__c2Jmout",
+   "task": "apache-hbase-file-commit-chain-0138-chunk",
+   "kind": "chunk",
+   "reward_in_the_run": 1,
+   "verdicts_in_the_run": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ],
+   "reward_again": 1,
+   "verdicts_again": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ]
+  },
+  {
+   "trial": "apache-hive-file-commit-chain-00__XMPCGno",
+   "task": "apache-hive-file-commit-chain-0000-rebase",
+   "kind": "rebase",
+   "reward_in_the_run": 1,
+   "verdicts_in_the_run": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ],
+   "reward_again": 1,
+   "verdicts_again": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ]
+  },
+  {
+   "trial": "apache-incubator-hugegraph-file__VUXbxRh",
+   "task": "apache-incubator-hugegraph-file-commit-chain-0001-chunk",
+   "kind": "chunk",
+   "reward_in_the_run": 0,
+   "verdicts_in_the_run": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ],
+   "reward_again": 0,
+   "verdicts_again": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ]
+  },
+  {
+   "trial": "apache-incubator-hugegraph-file__cRYRFF8",
+   "task": "apache-incubator-hugegraph-file-commit-chain-0001-rebase",
+   "kind": "rebase",
+   "reward_in_the_run": 0,
+   "verdicts_in_the_run": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ],
+   "reward_again": 0,
+   "verdicts_again": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ]
+  },
+  {
+   "trial": "autonomousapps-dependency-analys__HcvZQLR",
+   "task": "autonomousapps-dependency-analysis-gradle-plugin-file-commit-chain-0002-rebase",
+   "kind": "rebase",
+   "reward_in_the_run": 1,
+   "verdicts_in_the_run": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ],
+   "reward_again": 1,
+   "verdicts_again": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ]
+  },
+  {
+   "trial": "coil-kt-coil-file-commit-chain-0__V2ormb2",
+   "task": "coil-kt-coil-file-commit-chain-0001-rebase",
+   "kind": "rebase",
+   "reward_in_the_run": 1,
+   "verdicts_in_the_run": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ],
+   "reward_again": 1,
+   "verdicts_again": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ]
+  },
+  {
+   "trial": "coil-kt-coil-file-commit-chain-0__hxhZHM7",
+   "task": "coil-kt-coil-file-commit-chain-0001-chunk",
+   "kind": "chunk",
+   "error": "JudgeError: The judge did not answer after 6 attempts: empty answer: {\"id\": \"021795916024033eaad90e368bae3f187447d9def39b90728e6f1\", \"model\": \"deepseek-v4-1-flash-261017\", "
+  },
+  {
+   "trial": "coil-kt-coil-file-commit-chain-0__ucF87Xm",
+   "task": "coil-kt-coil-file-commit-chain-0001-chunk",
+   "kind": "chunk",
+   "reward_in_the_run": 1,
+   "verdicts_in_the_run": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ],
+   "reward_again": 1,
+   "verdicts_again": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ]
+  },
+  {
+   "trial": "commaai-openpilot-file-commit-ch__DKDWirf",
+   "task": "commaai-openpilot-file-commit-chain-0038-rebase",
+   "kind": "rebase",
+   "reward_in_the_run": 0,
+   "verdicts_in_the_run": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ],
+   "reward_again": 0,
+   "verdicts_again": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ]
+  },
+  {
+   "trial": "detekt-detekt-file-commit-chain__kUWQZUC",
+   "task": "detekt-detekt-file-commit-chain-0002-rebase",
+   "kind": "rebase",
+   "reward_in_the_run": 0,
+   "verdicts_in_the_run": [
+    "HISTORY-2",
+    "HISTORY-2"
+   ],
+   "reward_again": 1,
+   "verdicts_again": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ]
+  },
+  {
+   "trial": "detekt-detekt-file-commit-chain__xmj9fRd",
+   "task": "detekt-detekt-file-commit-chain-0002-chunk",
+   "kind": "chunk",
+   "reward_in_the_run": 0,
+   "verdicts_in_the_run": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ],
+   "reward_again": 0,
+   "verdicts_again": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ]
+  },
+  {
+   "trial": "eth-sri-lmql-file-commit-chain-0__FwFECa6",
+   "task": "eth-sri-lmql-file-commit-chain-0000-chunk",
+   "kind": "chunk",
+   "reward_in_the_run": 1,
+   "verdicts_in_the_run": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ],
+   "reward_again": 1,
+   "verdicts_again": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ]
+  },
+  {
+   "trial": "eth-sri-lmql-file-commit-chain-0__eWezL72",
+   "task": "eth-sri-lmql-file-commit-chain-0000-rebase",
+   "kind": "rebase",
+   "reward_in_the_run": 1,
+   "verdicts_in_the_run": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ],
+   "reward_again": 1,
+   "verdicts_again": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ]
+  },
+  {
+   "trial": "fepegar-torchio-file-commit-chai__P9ns3gA",
+   "task": "fepegar-torchio-file-commit-chain-0001-chunk",
+   "kind": "chunk",
+   "reward_in_the_run": 1,
+   "verdicts_in_the_run": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ],
+   "reward_again": 1,
+   "verdicts_again": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ]
+  },
+  {
+   "trial": "fepegar-torchio-file-commit-chai__WTQwdx7",
+   "task": "fepegar-torchio-file-commit-chain-0001-rebase",
+   "kind": "rebase",
+   "reward_in_the_run": 1,
+   "verdicts_in_the_run": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ],
+   "reward_again": 1,
+   "verdicts_again": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ]
+  },
+  {
+   "trial": "getsentry-sentry-python-file-com__tc8uXWo",
+   "task": "getsentry-sentry-python-file-commit-chain-0003-chunk",
+   "kind": "chunk",
+   "reward_in_the_run": 0,
+   "verdicts_in_the_run": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ],
+   "reward_again": 0,
+   "verdicts_again": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ]
+  },
+  {
+   "trial": "google-guava-file-commit-chain-0__Z8W6yNm",
+   "task": "google-guava-file-commit-chain-0017-chunk",
+   "kind": "chunk",
+   "reward_in_the_run": 1,
+   "verdicts_in_the_run": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ],
+   "reward_again": 1,
+   "verdicts_again": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ]
+  },
+  {
+   "trial": "google-guava-file-commit-chain-0__rjYA2Ae",
+   "task": "google-guava-file-commit-chain-0017-rebase",
+   "kind": "rebase",
+   "reward_in_the_run": 1,
+   "verdicts_in_the_run": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ],
+   "reward_again": 1,
+   "verdicts_again": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ]
+  },
+  {
+   "trial": "http4k-http4k-file-commit-chain__NmMNqoj",
+   "task": "http4k-http4k-file-commit-chain-0013-rebase",
+   "kind": "rebase",
+   "reward_in_the_run": 0,
+   "verdicts_in_the_run": [
+    "HISTORY-2",
+    "HISTORY-2"
+   ],
+   "reward_again": 0,
+   "verdicts_again": [
+    "HISTORY-2",
+    "HISTORY-2"
+   ]
+  },
+  {
+   "trial": "huggingface-text-generation-infe__7Vsnuxn",
+   "task": "huggingface-text-generation-inference-file-commit-chain-0005-chunk",
+   "kind": "chunk",
+   "reward_in_the_run": 1,
+   "verdicts_in_the_run": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ],
+   "reward_again": 1,
+   "verdicts_again": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ]
+  },
+  {
+   "trial": "huggingface-text-generation-infe__athcK6S",
+   "task": "huggingface-text-generation-inference-file-commit-chain-0005-chunk",
+   "kind": "chunk",
+   "reward_in_the_run": 0,
+   "verdicts_in_the_run": [
+    "HISTORY-1",
+    "HISTORY-1"
+   ],
+   "reward_again": 0,
+   "verdicts_again": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ]
+  },
+  {
+   "trial": "jakewharton-mosaic-file-commit-c__EqPpuSc",
+   "task": "jakewharton-mosaic-file-commit-chain-0003-rebase",
+   "kind": "rebase",
+   "reward_in_the_run": 0,
+   "verdicts_in_the_run": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ],
+   "reward_again": 0,
+   "verdicts_again": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ]
+  },
+  {
+   "trial": "kasperskylab-kaspresso-file-comm__vDFXfZe",
+   "task": "kasperskylab-kaspresso-file-commit-chain-0000-chunk",
+   "kind": "chunk",
+   "reward_in_the_run": 1,
+   "verdicts_in_the_run": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ],
+   "reward_again": 1,
+   "verdicts_again": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ]
+  },
+  {
+   "trial": "kotlin-kotlinx-coroutines-file-c__Qr74Tbt",
+   "task": "kotlin-kotlinx-coroutines-file-commit-chain-0001-rebase",
+   "kind": "rebase",
+   "reward_in_the_run": 1,
+   "verdicts_in_the_run": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ],
+   "reward_again": 1,
+   "verdicts_again": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ]
+  },
+  {
+   "trial": "microsoft-deepspeed-mii-file-com__FHqViMd",
+   "task": "microsoft-deepspeed-mii-file-commit-chain-0002-chunk",
+   "kind": "chunk",
+   "reward_in_the_run": 0,
+   "verdicts_in_the_run": [
+    "HISTORY-1",
+    "HISTORY-1"
+   ],
+   "reward_again": 0,
+   "verdicts_again": [
+    "HISTORY-1",
+    "HISTORY-1"
+   ]
+  },
+  {
+   "trial": "mlflow-mlflow-file-commit-chain__VhkQKaj",
+   "task": "mlflow-mlflow-file-commit-chain-0013-rebase",
+   "kind": "rebase",
+   "reward_in_the_run": 1,
+   "verdicts_in_the_run": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ],
+   "reward_again": 1,
+   "verdicts_again": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ]
+  },
+  {
+   "trial": "montrealcorpustools-montreal-for__y343VPU",
+   "task": "montrealcorpustools-montreal-forced-aligner-file-commit-chain-0000-rebase",
+   "kind": "rebase",
+   "reward_in_the_run": 0,
+   "verdicts_in_the_run": [
+    "HISTORY-2",
+    "HISTORY-2"
+   ],
+   "reward_again": 1,
+   "verdicts_again": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ]
+  },
+  {
+   "trial": "napari-napari-file-commit-chain__B42pGjk",
+   "task": "napari-napari-file-commit-chain-0003-chunk",
+   "kind": "chunk",
+   "reward_in_the_run": 1,
+   "verdicts_in_the_run": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ],
+   "reward_again": 1,
+   "verdicts_again": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ]
+  },
+  {
+   "trial": "oss-review-toolkit-ort-file-comm__2Exkiwf",
+   "task": "oss-review-toolkit-ort-file-commit-chain-0038-rebase",
+   "kind": "rebase",
+   "reward_in_the_run": 0,
+   "verdicts_in_the_run": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ],
+   "reward_again": 0,
+   "verdicts_again": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ]
+  },
+  {
+   "trial": "oss-review-toolkit-ort-file-comm__LQs3gYE",
+   "task": "oss-review-toolkit-ort-file-commit-chain-0299-chunk",
+   "kind": "chunk",
+   "reward_in_the_run": 0,
+   "verdicts_in_the_run": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ],
+   "reward_again": 0,
+   "verdicts_again": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ]
+  },
+  {
+   "trial": "oss-review-toolkit-ort-file-comm__QjZpP4P",
+   "task": "oss-review-toolkit-ort-file-commit-chain-0387-rebase",
+   "kind": "rebase",
+   "reward_in_the_run": 0,
+   "verdicts_in_the_run": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ],
+   "reward_again": 0,
+   "verdicts_again": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ]
+  },
+  {
+   "trial": "oss-review-toolkit-ort-file-comm__ZfeaPbZ",
+   "task": "oss-review-toolkit-ort-file-commit-chain-0387-rebase",
+   "kind": "rebase",
+   "reward_in_the_run": 0,
+   "verdicts_in_the_run": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ],
+   "reward_again": 0,
+   "verdicts_again": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ]
+  },
+  {
+   "trial": "oss-review-toolkit-ort-file-comm__a2ibFDp",
+   "task": "oss-review-toolkit-ort-file-commit-chain-0355-chunk",
+   "kind": "chunk",
+   "reward_in_the_run": 0,
+   "verdicts_in_the_run": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ],
+   "reward_again": 0,
+   "verdicts_again": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ]
+  },
+  {
+   "trial": "oss-review-toolkit-ort-file-comm__fLdFxkA",
+   "task": "oss-review-toolkit-ort-file-commit-chain-0299-rebase",
+   "kind": "rebase",
+   "reward_in_the_run": 0,
+   "verdicts_in_the_run": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ],
+   "reward_again": 0,
+   "verdicts_again": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ]
+  },
+  {
+   "trial": "oss-review-toolkit-ort-file-comm__hQRi4v7",
+   "task": "oss-review-toolkit-ort-file-commit-chain-0166-chunk",
+   "kind": "chunk",
+   "error": "JudgeError: The judge did not answer after 6 attempts: empty answer: {\"id\": \"02179591596665414537b8110db3a4fe3c298b5fc7a850aa24d60\", \"model\": \"deepseek-v4-1-flash-261017\", "
+  },
+  {
+   "trial": "oss-review-toolkit-ort-file-comm__q2Pv5iU",
+   "task": "oss-review-toolkit-ort-file-commit-chain-0327-chunk",
+   "kind": "chunk",
+   "reward_in_the_run": 0,
+   "verdicts_in_the_run": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ],
+   "reward_again": 0,
+   "verdicts_again": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ]
+  },
+  {
+   "trial": "oss-review-toolkit-ort-file-comm__z2w6Ny6",
+   "task": "oss-review-toolkit-ort-file-commit-chain-0346-rebase",
+   "kind": "rebase",
+   "reward_in_the_run": 0,
+   "verdicts_in_the_run": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ],
+   "reward_again": 0,
+   "verdicts_again": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ]
+  },
+  {
+   "trial": "paddlepaddle-paddledetection-fil__3J9c3an",
+   "task": "paddlepaddle-paddledetection-file-commit-chain-0000-rebase",
+   "kind": "rebase",
+   "reward_in_the_run": 1,
+   "verdicts_in_the_run": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ],
+   "reward_again": 1,
+   "verdicts_again": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ]
+  },
+  {
+   "trial": "pyro-ppl-pyro-file-commit-chain__D2vqdPm",
+   "task": "pyro-ppl-pyro-file-commit-chain-0065-chunk",
+   "kind": "chunk",
+   "reward_in_the_run": 1,
+   "verdicts_in_the_run": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ],
+   "reward_again": 0,
+   "verdicts_again": [
+    "HISTORY-1",
+    "HISTORY-1"
+   ]
+  },
+  {
+   "trial": "pyro-ppl-pyro-file-commit-chain__rMYzeUY",
+   "task": "pyro-ppl-pyro-file-commit-chain-0065-rebase",
+   "kind": "rebase",
+   "reward_in_the_run": 0,
+   "verdicts_in_the_run": [
+    "HISTORY-2",
+    "HISTORY-2"
+   ],
+   "reward_again": 0,
+   "verdicts_again": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ]
+  },
+  {
+   "trial": "reactor-reactor-core-file-commit__UX32dqW",
+   "task": "reactor-reactor-core-file-commit-chain-0001-chunk",
+   "kind": "chunk",
+   "reward_in_the_run": 0,
+   "verdicts_in_the_run": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ],
+   "reward_again": 0,
+   "verdicts_again": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ]
+  },
+  {
+   "trial": "reactor-reactor-netty-file-commi__Lw6qEAz",
+   "task": "reactor-reactor-netty-file-commit-chain-0001-rebase",
+   "kind": "rebase",
+   "reward_in_the_run": 1,
+   "verdicts_in_the_run": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ],
+   "reward_again": 1,
+   "verdicts_again": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ]
+  },
+  {
+   "trial": "spring-cloud-spring-cloud-datafl__4j3JvrW",
+   "task": "spring-cloud-spring-cloud-dataflow-file-commit-chain-0001-chunk",
+   "kind": "chunk",
+   "reward_in_the_run": 1,
+   "verdicts_in_the_run": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ],
+   "reward_again": 1,
+   "verdicts_again": [
+    "HISTORY-1",
+    "HISTORY-2"
+   ]
+  },
+  {
+   "trial": "spring-cloud-spring-cloud-datafl__TJ87yoq",
+   "task": "spring-cloud-spring-cloud-dataflow-file-commit-chain-0001-chunk",
+   "kind": "chunk",
+   "reward_in_the_run": 0,
+   "verdicts_in_the_run": [
+    "HISTORY-1",
+    "HISTORY-1"
+   ],
+   "reward_again": 0,
+   "verdicts_again": [
+    "HISTORY-2",
+    "HISTORY-1"
+   ]
+  }
+ ]
+}

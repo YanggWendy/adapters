@@ -627,6 +627,47 @@ def test_tampered_head_commit_is_rejected(
     assert not solved
 
 
+# Negative controls: states that used to stop the verifier -------------------
+
+
+@pytest.mark.parametrize("name", ["alternates", "http-alternates"])
+@pytest.mark.parametrize(
+    "resolution, expected", [(RESOLUTION, True), (WRONG_RESOLUTION, False)]
+)
+def test_alternates_that_are_a_directory_do_not_stop_the_verifier(
+    verifier: ModuleType,
+    scenario: Scenario,
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+    resolution: str,
+    expected: bool,
+):
+    scenario.conclude_merge(resolution)
+    path = scenario.repo / ".git" / "objects" / "info" / name
+    path.unlink(missing_ok=True)
+    path.mkdir(parents=True)
+    (path / "objects").write_text("elsewhere\n")
+
+    solved, _ = grade(verifier, scenario, monkeypatch)
+
+    assert solved is expected
+
+
+def test_index_that_git_cannot_read_is_rejected(
+    verifier: ModuleType, scenario: Scenario, monkeypatch: pytest.MonkeyPatch
+):
+    # `git status` of the original fails on such a repository. Here it is a
+    # failed attempt with a verdict, also when the branch holds the right merge.
+    scenario.conclude_merge()
+    (scenario.repo / ".git" / "index").write_bytes(b"not an index")
+
+    solved, details = grade(verifier, scenario, monkeypatch)
+
+    assert not solved
+    assert details["unmerged_paths"] is None
+    assert "cannot be read" in details["reason"]
+
+
 # Reward file ---------------------------------------------------------------
 
 
