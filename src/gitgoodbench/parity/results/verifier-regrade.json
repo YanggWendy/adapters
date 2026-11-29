@@ -1,0 +1,34 @@
+{
+  "what": "The .git directories saved by Harbor trials (artifacts/repo.git), graded again with the verifier of adapter commit 6c98599",
+  "date": "2026-11-29 (UTC)",
+  "verifier": "tests/evaluate.py, tests/evaluate_history.py and tests/judge.py of adapter commit 6c98599",
+  "merge_trials": {
+    "how": "evaluate.evaluate_merge on a copy of the saved directory, on a host with Git 2.50.1; compared: reward and reason",
+    "parity, job of the 178-task experiment": {
+      "graded_again": 180,
+      "same_verdict_and_reason": 180,
+      "different": 0
+    },
+    "oracle on the full dataset": {
+      "graded_again": 445,
+      "same_verdict_and_reason": 445,
+      "different": 0
+    }
+  },
+  "judge_scored_trials": {
+    "how": "evaluate_history in python:3.12-slim-bookworm with Git 2.39.5; the original commits fetched as the verifier image fetches them; compared: the commits read from the branch, the two rendered histories and the reward",
+    "parity, job of the 178-task experiment": {
+      "graded_again": 360,
+      "of_which_replaced_trials": 6,
+      "judge": "the answers the trial recorded",
+      "same": 360,
+      "different": 0
+    },
+    "oracle on the full dataset": {
+      "graded_again": 898,
+      "judge": "not asked, ORACLE_MODE=true",
+      "same": 898,
+      "different": 0
+    }
+  }
+}

@@ -13,7 +13,7 @@
           "mini-swe-agent@2.4.6"
         ],
         "adaptable": true,
-        "notes": "JetBrains/git_good_bench-lite: 120 samples, 60 merge and 60 file_commit_chain. Every file_commit_chain sample is used by two scenarios (interactive rebase, iterative committing), which gives the 180 scenarios the paper reports its baseline on. The released baseline agent cannot be run, as its first author confirmed on the adapter PR; the agent listed is the one the reference harness runs (original_parity_repo in parity_experiment.json)."
+        "notes": "JetBrains/git_good_bench-lite: 120 samples, 60 merge and 60 file_commit_chain. Each file_commit_chain sample gives two scenarios (interactive rebase, iterative committing), hence the 180 scenarios of the paper. The released baseline agent cannot be run; the agent listed is the one the reference harness runs."
       },
       {
         "split": "full",
@@ -23,7 +23,7 @@
           "None"
         ],
         "adaptable": true,
-        "notes": "JetBrains/git_good_bench: 900 samples, 450 merge and 450 file_commit_chain, 1,350 scenarios, disjoint from Lite. --split full converts 1,343 of them, which pass the oracle; 5 merge samples and 1 file_commit_chain sample are excluded (README, Notes & Caveats). They are not registered and have no parity run."
+        "notes": "JetBrains/git_good_bench: 900 samples, 450 merge and 450 file_commit_chain, 1,350 scenarios, disjoint from Lite. --split full converts 1,343 of them, which pass the oracle. They have no parity run and are not part of the proposed dataset."
       }
     ],
     "harbor_adapter": [
@@ -43,7 +43,7 @@
           "None"
         ],
         "parity_costs": "$37",
-        "notes": "178 tasks: 60 merge, 59 interactive rebase and 59 iterative committing; one file_commit_chain sample of Lite cannot be set up by the original harness and is excluded. Oracle 178/178 with ORACLE_MODE=true. Parity against the reference harness in parity/ covers all 178 tasks: both sides ran mini-swe-agent 2.4.6 with deepseek-v4-1-flash-261017, which was also the LLM judge, 3 runs. An earlier experiment on the 60 merge tasks used deepseek-v4-1-flash-260910. registry_benchmark_size is 0 until the dataset PR is merged. parity_costs is an estimate from the token usage of the agent trajectories at DeepSeek's list prices of 2026-11-15: $13 for the 360 runs of the earlier experiment and $24 for the 1,068 runs of the current one at the peak rate. The sponsored API access is not billed per call; judge calls, replaced runs and sandbox compute are not included."
+        "notes": "60 merge, 59 interactive rebase and 59 iterative committing tasks; one file_commit_chain sample of Lite cannot be set up by the original harness and is excluded. registry_benchmark_size is 0 until the dataset PR is merged. parity_costs is an estimate from the agents' token usage at list prices: $24 for the 1,068 runs of the 178-task experiment and $13 for the 360 runs of the earlier merge experiment; judge calls, replaced runs and sandbox compute are not included. Details: parity/README.md."
       }
     ]
   }
