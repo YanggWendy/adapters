@@ -25,7 +25,7 @@ Six Lite merge samples have a scenario commit that no branch reaches any more (`
 
 * **Agent**: mini-swe-agent 2.4.6 with litellm 1.111.0, invoked as Harbor's mini-swe-agent agent invokes it (`mini-swe-agent --yolo --cost-limit 0 -c mini -c model.model_kwargs.timeout=3600 -c model.model_kwargs.api_base=<endpoint> --exit-immediately`). On the Harbor side the CLI runs in the sandbox. On the original side it runs on the host and executes every command in the scenario container with `docker exec`. Both use `/bin/sh -c`.
 * **Agent model, verified**: requested as `deepseek-v4.1-flash` over the chat completions API. All 1,068 runs report `deepseek-v4-1-flash-261017`. The requested name is an alias and the endpoint lists no dated id, so a reproduction cannot pin the model and should check the id its runs report.
-* **Judge model, partly verified**: the same model through the same endpoint (`JUDGE_MODEL=deepseek-v4.1-flash`); the default, `gpt-4o`, was not available there. The runs did not record which id served the judge. The 16 judge requests that ended without an answer, 8 per side between 2026-11-25 and 2026-11-28, quote the endpoint's reply, which names `deepseek-v4-1-flash-261017`. For the judge requests that were answered the id is not known. The verifier and the harness now record it, in `details.json` (`judge.served_models`) and `evaluation.json` (`judge_served_models`).
+* **Judge model, partly verified**: requested under the same name through the same endpoint (`JUDGE_MODEL=deepseek-v4.1-flash`); the default, `gpt-4o`, was not available there. The runs did not record which id served the judge. The 16 judge requests that ended without an answer, 8 per side between 2026-11-25 and 2026-11-28, quote the endpoint's reply, which names `deepseek-v4-1-flash-261017`. For the judge requests that were answered the id is not known. The verifier and the harness now record it, in `details.json` (`judge.served_models`) and `evaluation.json` (`judge_served_models`).
 * **Request to the judge**: system and user prompts of the Evaluator, temperature 0 and its response schema, the settings the released code passes to its client.
 * **Limits, platform, metric**: 30 minute agent limit; Harbor 0.27.0 on Daytona (`uvx --from 'harbor[daytona]==0.27.0' harbor`); solve rate as mean over 3 runs ± sample SEM.
 
@@ -34,7 +34,7 @@ Six Lite merge samples have a scenario commit that no branch reaches any more (`
 The commands are in the adapter README under [Reproduction](../README.md#reproduction).
 
 * Harbor side: [`run_gitgoodbench_parity.yaml`](run_gitgoodbench_parity.yaml) pins the mini-swe-agent version, allows the endpoint's host during the agent phase and runs 3 attempts on Daytona. litellm is installed without a version there; the runs got 1.111.0, the version pinned on the original side.
-* Original side: `--shard k/n` runs disjoint subsets in parallel, `--agent oracle` commits the reference solution and `--agent nop` does nothing. The image defaults to `python:3.10-slim`, the base of the original harness container. The parity runs built it on `ubuntu:24.04` (`--build-arg BASE_IMAGE`), because Docker Hub could not be reached from the host. That base has Git 2.43 and no Python.
+* Original side: `--shard k/n` runs disjoint subsets in parallel, `--agent oracle` commits the reference solution and `--agent nop` does nothing. The image defaults to `python:3.10-slim`, the base of the original harness container. The parity runs built it on `ubuntu:24.04` (`--build-arg BASE_IMAGE`), because Docker Hub could not be reached from the host. That base has Git 2.43 and no Python, so the default base is the one to use for a new run.
 
 ## Differences between the two sides
 
@@ -129,7 +129,7 @@ The run ranges of the two sides overlap under every rule, overall and in every s
 
 ### Judge checks
 
-The scoring of the two judge-scored scenarios is the original one, and so are its limits: nothing checks that the agent committed all the changes, an empty history is judged like any other, and commit messages and diffs go into the judge's request as they are. Three checks of the judge of the parity runs follow, all served by `deepseek-v4-1-flash-261017`.
+The scoring of the two judge-scored scenarios is the original one, and so are its limits: nothing checks that the agent committed all the changes, an empty history is judged like any other, and commit messages and diffs go into the judge's request as they are. Three checks made after the runs with the same judge settings follow; all their requests were served by `deepseek-v4-1-flash-261017`.
 
 Histories that should not be solved, built from the histories two Harbor trials of one sample saved (`results/judge-controls.json`, 28 requests):
 
@@ -148,7 +148,7 @@ Completeness: an incomplete history can be accepted, but none was in the Harbor 
 
 ### Lookup of the hidden commits
 
-The scan (`results/*-lite-*-leakage-scan.jsonl`) covers the 357 merge and iterative committing runs of each side, where the ground truth is hidden from the agent. No run on either side used the id of a hidden commit in a command or had one in a command's output. The agent listed refs, the reflog or the remote in 193 runs on the original side and 206 on the Harbor side.
+The scan (`results/*-lite-*-leakage-scan.jsonl`) covers the 357 merge and iterative committing runs of each side, where the ground truth is hidden from the agent. It found no run on either side that used the id of a hidden commit in a command or had one in a command's output. The agent listed refs, the reflog or the remote in 193 runs on the original side and 206 on the Harbor side.
 
 ## Files in `results/`
 

@@ -7,7 +7,7 @@
     "adapted_benchmark_size": 178,
     "parity_benchmark_size": 178,
     "number_of_runs": 3,
-    "notes": "GitGoodBench Lite as adapted: 60 merge, 59 interactive rebase and 59 iterative committing tasks. The released baseline agent cannot be run, so the original side is a reference harness (original_parity_repo) with the original setup and scoring. The model is requested as deepseek-v4.1-flash and is also the LLM judge. Runs were repeated by the same rules on both sides (-superseded result files). Details: parity/README.md. Artifacts: https://huggingface.co/datasets/yanggwendy/gitgoodbench-parity, until the shared parity repository accepts uploads again.",
+    "notes": "GitGoodBench Lite as adapted: 60 merge, 59 interactive rebase and 59 iterative committing tasks. The released baseline agent cannot be run, so the original side is a reference harness (original_parity_repo) with the original setup and scoring. Agent and judge are requested as deepseek-v4.1-flash; the served id is recorded for every agent run and, for the judge, only in 16 failed requests, which name the same id. Runs were repeated by the same rules on both sides (-superseded result files). Details: parity/README.md. Artifacts: https://huggingface.co/datasets/yanggwendy/gitgoodbench-parity, until the shared parity repository accepts uploads again.",
     "original_parity_repo": "https://github.com/YanggWendy/git-good-bench/tree/7ea93150b242e20f87f2ce88cc557a6e0fa2ed5c",
     "adapter_pr": [
       "https://github.com/harbor-framework/adapters/pull/78",
