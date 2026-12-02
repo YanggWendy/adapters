@@ -90,10 +90,15 @@ def git(*args: str, cwd: Path, env: dict[str, str] | None = None) -> str:
 
 class Upstream:
     """The project a sample was mined from: a commit and a chain of three
-    commits that all change the same file."""
+    commits that all change the same file. With ``earlier_history`` the commit
+    before the chain has a parent, in which line 10 of the file differs."""
 
     def __init__(
-        self, root: Path, attributes: str | None = None, mailmap: str | None = None
+        self,
+        root: Path,
+        attributes: str | None = None,
+        mailmap: str | None = None,
+        earlier_history: bool = False,
     ):
         self.path = root / "upstream"
         (self.path / "src").mkdir(parents=True)
@@ -106,6 +111,12 @@ class Upstream:
             (self.path / ".gitattributes").write_text(attributes)
         if mailmap is not None:
             (self.path / ".mailmap").write_text(mailmap)
+        self.earlier: str | None = None
+        self.earlier_content = "\n".join(lines) + "\n"
+        if earlier_history:
+            self.earlier = self.commit("earlier")
+            lines[9] = "line 10 changed"
+            self.write(FILE, lines)
         self.base = self.commit("root")
 
         lines[2] = "line 3 changed"
@@ -455,6 +466,7 @@ class HandedOver:
             "task_id": f"controls-file-commit-chain-0000-{scenario_type}",
             "scenario_type": scenario_type,
             "file": FILE,
+            "repo_url": upstream.url,
             "times_seen_consecutively": 3,
             "newest_commit": upstream.newest,
             "exit_commit": upstream.base,
@@ -730,6 +742,94 @@ def test_original_history_is_read_without_the_agents_objects(
     assert (code, reward) == (0, "0")
     original = (verifier.logs / "ground_truth_history.txt").read_text()
     assert "change line 3 again" in original and "Rewrite the file" not in original
+
+
+# ---------------------------------------------------------- earlier history
+#
+# Git does not store an object twice. A commit that brings back an earlier
+# state refers to objects of the history the task image keeps next to the
+# repository, and the verifier receives the repository only.
+
+
+def test_commit_that_brings_back_an_earlier_state_is_judged(
+    tmp_path: Path, verifier: Verifier
+):
+    project = Upstream(tmp_path, earlier_history=True)
+    scenario = HandedOver(tmp_path, project, "chunk")
+    scenario.commit_file(project.earlier_content, "UPDATE: Bring line 10 back")
+    tree = scenario.git("rev-parse", "HEAD^{tree}")
+    assert tree == git("rev-parse", f"{project.earlier}^{{tree}}", cwd=project.path)
+    assert not (scenario.repo / ".git" / "objects" / tree[:2] / tree[2:]).exists()
+    verifier.judge_prefers("agent", project.newest)
+
+    code, reward, details = verifier.run(scenario)
+
+    assert (code, reward) == (0, "1")
+    assert details["earlier_history_fetched"] is True
+    assert len(details["agent_commits"]) == 1 and len(verifier.prompts) == 2
+    agent_history = (verifier.logs / "agent_history.txt").read_text()
+    assert "-line 10 changed\n+line 10\n" in agent_history
+
+
+def test_commit_on_top_of_a_merge_with_an_earlier_commit_is_judged(
+    tmp_path: Path, verifier: Verifier
+):
+    """The walk back to the start of the scenario passes a commit of the
+    earlier history."""
+    project = Upstream(tmp_path, earlier_history=True)
+    scenario = HandedOver(tmp_path, project, "chunk")
+    merge = scenario.git(
+        "commit-tree",
+        "HEAD^{tree}",
+        "-p",
+        "HEAD",
+        "-p",
+        str(project.earlier),
+        "-m",
+        "Merge the earlier commit",
+    )
+    scenario.git("reset", "-q", "--hard", merge)
+    scenario.commit_file("rewritten\n", "UPDATE: Rewrite the file")
+    verifier.judge_prefers("original", project.newest)
+
+    code, reward, details = verifier.run(scenario)
+
+    assert (code, reward) == (0, "0")
+    assert details["earlier_history_fetched"] is True
+    assert details["agent_commits"] == [scenario.git("rev-parse", "HEAD"), merge]
+    assert len(verifier.prompts) == 2
+
+
+def test_earlier_history_that_cannot_be_fetched_leaves_no_reward(
+    tmp_path: Path, verifier: Verifier
+):
+    project = Upstream(tmp_path, earlier_history=True)
+    scenario = HandedOver(tmp_path, project, "chunk")
+    scenario.commit_file(project.earlier_content, "UPDATE: Bring line 10 back")
+    scenario.config["repo_url"] = (tmp_path / "gone").as_uri()
+    verifier.monkeypatch.setattr(verifier.module, "FETCH_RETRY_SECONDS", 0)
+    verifier.judge_prefers("agent", project.newest)
+
+    code, reward, details = verifier.run(scenario)
+
+    assert code == 1 and reward is None
+    assert "could not be fetched" in details["error"]
+    assert verifier.prompts == []
+
+
+def test_history_of_the_agents_own_objects_needs_no_fetch(
+    tmp_path: Path, verifier: Verifier
+):
+    project = Upstream(tmp_path, earlier_history=True)
+    scenario = HandedOver(tmp_path, project, "chunk")
+    scenario.commit_file("rewritten\n", "UPDATE: Rewrite the file")
+    scenario.config["repo_url"] = (tmp_path / "gone").as_uri()
+    verifier.judge_prefers("agent", project.newest)
+
+    code, reward, details = verifier.run(scenario)
+
+    assert (code, reward) == (0, "1")
+    assert details["earlier_history_fetched"] is False
 
 
 # ------------------------------------------- controls: incomplete histories
