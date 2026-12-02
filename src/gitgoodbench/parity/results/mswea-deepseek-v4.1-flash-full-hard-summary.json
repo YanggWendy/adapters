@@ -1,0 +1,218 @@
+{
+ "tasks": 120,
+ "runs_per_side": 3,
+ "scenarios": {
+  "merge": {
+   "tasks": 40,
+   "original": {
+    "runs": [
+     17.5,
+     15.0,
+     15.0
+    ],
+    "mean": 15.83,
+    "sem": 0.8333
+   },
+   "harbor": {
+    "runs": [
+     17.5,
+     17.5,
+     20.0
+    ],
+    "mean": 18.33,
+    "sem": 0.8333
+   },
+   "agreement": {
+    "same": 37,
+    "within_one": 40,
+    "opposite": [],
+    "differ_by_two_or_more": []
+   }
+  },
+  "rebase": {
+   "tasks": 40,
+   "original": {
+    "runs": [
+     67.5,
+     62.5,
+     62.5
+    ],
+    "mean": 64.17,
+    "sem": 1.6667
+   },
+   "harbor": {
+    "runs": [
+     62.5,
+     62.5,
+     57.5
+    ],
+    "mean": 60.83,
+    "sem": 1.6667
+   },
+   "agreement": {
+    "same": 25,
+    "within_one": 39,
+    "opposite": [],
+    "differ_by_two_or_more": [
+     [
+      "pycord-development-pycord-file-commit-chain-0058-rebase",
+      2,
+      0
+     ]
+    ]
+   }
+  },
+  "chunk": {
+   "tasks": 40,
+   "original": {
+    "runs": [
+     42.5,
+     52.5,
+     42.5
+    ],
+    "mean": 45.83,
+    "sem": 3.3333
+   },
+   "harbor": {
+    "runs": [
+     47.5,
+     47.5,
+     42.5
+    ],
+    "mean": 45.83,
+    "sem": 1.6667
+   },
+   "agreement": {
+    "same": 25,
+    "within_one": 37,
+    "opposite": [],
+    "differ_by_two_or_more": [
+     [
+      "netbox-community-netbox-file-commit-chain-0002-chunk",
+      1,
+      3
+     ],
+     [
+      "spongepowered-spongeapi-file-commit-chain-0000-chunk",
+      3,
+      1
+     ],
+     [
+      "stackstorm-st2-file-commit-chain-0000-chunk",
+      1,
+      3
+     ]
+    ]
+   }
+  },
+  "all": {
+   "tasks": 120,
+   "original": {
+    "runs": [
+     42.5,
+     43.33,
+     40.0
+    ],
+    "mean": 41.94,
+    "sem": 1.0015
+   },
+   "harbor": {
+    "runs": [
+     42.5,
+     42.5,
+     40.0
+    ],
+    "mean": 41.67,
+    "sem": 0.8333
+   },
+   "agreement": {
+    "same": 87,
+    "within_one": 116,
+    "opposite": [],
+    "differ_by_two_or_more": [
+     [
+      "netbox-community-netbox-file-commit-chain-0002-chunk",
+      1,
+      3
+     ],
+     [
+      "pycord-development-pycord-file-commit-chain-0058-rebase",
+      2,
+      0
+     ],
+     [
+      "spongepowered-spongeapi-file-commit-chain-0000-chunk",
+      3,
+      1
+     ],
+     [
+      "stackstorm-st2-file-commit-chain-0000-chunk",
+      1,
+      3
+     ]
+    ]
+   }
+  }
+ },
+ "no_verdict": {
+  "original": [
+   [
+    "apache-groovy-file-commit-chain-0000-chunk",
+    1
+   ]
+  ],
+  "harbor": [
+   [
+    "apache-groovy-file-commit-chain-0000-chunk",
+    3
+   ]
+  ]
+ },
+ "regraded": [
+  {
+   "task": "alteryx-featuretools-file-commit-chain-0000-rebase",
+   "run": 1,
+   "reward_before": 0.0,
+   "reward": 1.0
+  },
+  {
+   "task": "alteryx-featuretools-file-commit-chain-0000-rebase",
+   "run": 2,
+   "reward_before": 0.0,
+   "reward": 1.0
+  },
+  {
+   "task": "alteryx-featuretools-file-commit-chain-0000-rebase",
+   "run": 3,
+   "reward_before": 0.0,
+   "reward": 1.0
+  },
+  {
+   "task": "aws-aws-sdk-java-v2-file-commit-chain-0000-rebase",
+   "run": 2,
+   "reward_before": 0.0,
+   "reward": 0.0
+  }
+ ],
+ "time_limit_reached": {
+  "original": 0,
+  "harbor": 0
+ },
+ "prompt_not_delivered": {
+  "original": 0,
+  "harbor": 0
+ },
+ "steps_mean": {
+  "original": 14.7,
+  "harbor": 14.7
+ },
+ "replaced_runs": {
+  "original": {
+   "judge gave no answer": 7
+  },
+  "harbor": {
+   "in flight while the driving machine slept": 30,
+   "judge gave no answer": 11
+  }
+ }
+}

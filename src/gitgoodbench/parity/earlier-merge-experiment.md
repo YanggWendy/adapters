@@ -22,14 +22,14 @@ The run ranges overlap (36.67–43.33 vs 40.00–43.33). Per language over all 1
 
 - **Final repositories were not saved.** The runs cannot be graded again with the current verifier. The saved trajectories and verifier output show no run that the checks added since would grade differently: all 105 unsolved Harbor runs fail the tree comparison, and no trajectory of a solved run shows a merge left in progress, a parent missing from the history, a replacement ref, a grafts file, a commit-graph or a write to the object store. This is a scan of the saved files, not a regrade.
 - **Ref name.** The incoming parent was kept reachable through `refs/gitgoodbench/incoming` on both sides, and the name appeared in the output of a command in 64 of the 180 runs on each side, so those agents could read the benchmark's name. The ref is now `refs/scenario/incoming`.
-- **Lookup of the hidden commit** (`results/*-aligned-*-leakage-scan.jsonl`): the scan found the agent listing all refs, the reflog or the remote in 107 of the 180 original-side runs and in no Harbor run. It found no run on either side that used the id of the ground-truth commit.
-- **Replaced runs.** Three original-side runs lost their model connection while the host was suspended and ended as timeouts after 7.5 to 13 hours of wall-clock time. They were run again, unsolved before and after. The replaced records are in the `-superseded.jsonl` file, and counting them instead of the repeats gives the same 22, 25 and 26 solved. One Harbor trial failed with a Daytona `502` while its sandbox was created and was run again with `harbor jobs resume`; the job finished with 180 trials and no exceptions.
+- **Lookup of the hidden commit** (`results_collection/*-leakage-scan.jsonl`): the scan found the agent listing all refs, the reflog or the remote in 107 of the 180 original-side runs and in no Harbor run. It found no run on either side that used the id of the ground-truth commit.
+- **Replaced runs.** Three original-side runs lost their model connection while the host was suspended and ended as timeouts after 7.5 to 13 hours of wall-clock time. They were run again, unsolved before and after. The replaced records are in `original_parity/superseded/superseded.jsonl`, and counting them instead of the repeats gives the same 22, 25 and 26 solved. One Harbor trial failed with a Daytona `502` while its sandbox was created and was run again with `harbor jobs resume`; the job finished with 180 trials and no exceptions.
 
-## Files in `results/`
+## Files
 
-Prefix `mswea-deepseek-v4.1-flash-aligned-`:
+The files are in the artifact repository, under [`earlier_merge_experiment/`](https://huggingface.co/datasets/yanggwendy/gitgoodbench-parity/tree/b46d689593dae35063c74f301e263a0ed1a62851/adapters/gitgoodbench/earlier_merge_experiment) at revision `b46d689`:
 
-- `original-side.jsonl`: one record per sample and run. Every record carries a `teardown_error`, because the upstream teardown checks out `main`, which `--hide-ground-truth` has deleted. The error occurs after the Evaluator has scored the run, and the harness then clones again for the next sample.
-- `original-side-superseded.jsonl`: the three replaced records, each marked `superseded`; not part of the results
-- `harbor-daytona.jsonl` and `harbor-daytona-job.json`: every Harbor trial and the job summary
-- `original-leakage-scan.jsonl` and `harbor-leakage-scan.jsonl`: the lookup scan of the trajectories
+- `original_parity/results.jsonl`: one record per sample and run. Every record carries a `teardown_error`, because the upstream teardown checks out `main`, which `--hide-ground-truth` has deleted. The error occurs after the Evaluator has scored the run, and the harness then clones again for the next sample.
+- `original_parity/superseded/superseded.jsonl`: the three replaced records, each marked `superseded`; not part of the results
+- `results_collection/mswea-deepseek-v4.1-flash-aligned-harbor-daytona.jsonl` and `harbor_parity/result.json`: every Harbor trial and the job summary
+- `results_collection/mswea-deepseek-v4.1-flash-aligned-original-leakage-scan.jsonl` and `-harbor-leakage-scan.jsonl`: the lookup scan of the trajectories

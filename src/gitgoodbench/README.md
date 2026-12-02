@@ -10,11 +10,13 @@ GitGoodBench is a benchmark of Git tasks mined from open-source Python, Java and
 | Interactive rebase | clean up the last 3 to 6 commits of a branch in a paused interactive rebase | LLM judge | 60 | 59 | 450 | 449 |
 | Iterative committing | split the uncommitted changes of such commits into small commits | LLM judge | 60 | 59 | 450 | 449 |
 
-The judge compares the agent's history with the original developer's twice, with the positions swapped, and the task is solved only if it prefers the agent's history both times.
+The judge compares the agent's history with the original developer's twice, with the positions swapped, and the task is solved only if it prefers the agent's history both times.\*
 
-The proposed dataset is GitGoodBench Lite, 178 tasks: the set the paper reports its baseline on, without one sample the original harness cannot set up. `--split full` generates the 1,343 tasks of the full dataset. They pass the oracle, have no parity run and are not part of the proposed dataset.
+The proposed dataset is GitGoodBench Lite, 178 tasks: the set the paper reports its baseline on, without one sample the original harness cannot set up. `--split full` generates the 1,343 tasks of the full dataset. They pass the oracle and are not part of the proposed dataset; 120 of them, from samples labelled hard, have a parity run.
 
 Agents work in a shell instead of the original custom tools, the commits to be reproduced are not in the agent's container, and the merge verifier also requires both merge parents in the branch history. [Notes & Caveats](#notes--caveats) lists every difference from the original benchmark.
+
+\* For interactive rebase and iterative committing the oracle reproduces the original commits. Comparing that history with itself would give a tie, so oracle mode accepts an exact match without calling the judge. See [Oracle Verification](#oracle-verification).
 
 ## What is GitGoodBench?
 
@@ -52,6 +54,19 @@ gitgoodbench/
 Task names are `jetbrains/gitgoodbench__<task-id>`, for example `jetbrains/gitgoodbench__spulec-freezegun-merge-0000`. A `file_commit_chain` sample gives `<sample>-chunk` and `<sample>-rebase`.
 
 ## Run Evaluation / Harness
+
+### Local Example
+
+This works before the dataset is published. Start in the root of the adapters repository, generate one task and run the oracle on it:
+
+```bash
+cd src/gitgoodbench
+uv run gitgoodbench --task-ids spulec-freezegun-merge-0000    # Writes datasets/gitgoodbench/spulec-freezegun-merge-0000
+cd ../..
+ORACLE_MODE=true harbor run -p datasets/gitgoodbench/spulec-freezegun-merge-0000    # Oracle, reward 1.0
+```
+
+The tasks limit the agent's network, which Docker Desktop for macOS cannot enforce. Add `-e daytona` there, or use OrbStack or a Linux host.
 
 ### Using Registry (after publishing)
 
@@ -114,6 +129,7 @@ The baseline agent of the paper cannot be run: its LLM client, agent loop and da
 | Agent | Model | Metric | Runs | Dataset Size | Original (mean ± SEM) | Harbor (mean ± SEM) |
 |-------|-------|--------|------|--------------|-----------------------|---------------------|
 | mini-swe-agent@2.4.6 | deepseek-v4-1-flash-261017 | Solve rate (%) | 3 | 178 (100%) | 45.51 ± 1.4864 | 44.19 ± 0.9909 |
+| mini-swe-agent@2.4.6 | deepseek-v4-1-flash-261017 | Solve rate (%) | 3 | 120 hard tasks of Full | 41.94 ± 1.0015 | 41.67 ± 0.8333 |
 
 | Scenario | Tasks | Original (mean ± SEM) | Harbor (mean ± SEM) |
 |----------|-------|-----------------------|---------------------|
@@ -123,16 +139,26 @@ The baseline agent of the paper cannot be run: its LLM client, agent loop and da
 
 Per-run solve rates: original 42.70, 46.07, 47.75; Harbor 42.70, 46.07, 43.82. The run ranges overlap overall and in every scenario, and 176 of the 178 tasks differ by at most one run.
 
-[`parity/README.md`](parity/README.md) has the setup, the differences between the two sides, the repeated runs, the judge checks and the revision each experiment used. Two points deviate from the adapter guide:
+The second row is an experiment the review asked for: 120 tasks from samples of GitGoodBench Full labelled hard, 40 per scenario, with the same agent, model and judge. These tasks are not part of the proposed dataset. The original side ran in the image, limits and network policy of the Harbor tasks.
 
-- **Order of the runs**: The guide asks for a check on 5 to 10 tasks, then one full run, then three. Here each side ran 3 tasks as a check, and the three full runs were then started together on both sides.
-- **Model id**: `deepseek-v4.1-flash` is an alias and the endpoint offers no dated id. All 1,068 runs report `deepseek-v4-1-flash-261017` for the agent. For the judge the id was saved only in the 16 requests that failed, which name the same id; for its other requests it is not known.
+| Scenario | Tasks | Original (mean ± SEM) | Harbor (mean ± SEM) |
+|----------|-------|-----------------------|---------------------|
+| Merge | 40 | 15.83 ± 0.8333 | 18.33 ± 0.8333 |
+| Interactive rebase | 40 | 64.17 ± 1.6667 | 60.83 ± 1.6667 |
+| Iterative committing | 40 | 45.83 ± 3.3333 | 45.83 ± 1.6667 |
+
+Per-run solve rates: original 42.50, 43.33, 40.00; Harbor 42.50, 42.50, 40.00. The run ranges overlap overall and in iterative committing; in merge and in interactive rebase they share one value (17.50 and 62.50). 116 of the 120 tasks differ by at most one run. This experiment showed a defect of the verifier: a commit of the agent that brings back an earlier state of a file or directory could not be read, and the run scored 0. The verifier is fixed, four Harbor runs were graded again with it, and three of them changed from 0 to 1. [`parity/full-hard-experiment.md`](parity/full-hard-experiment.md) has the sample, the setup of both sides and the fix.
+
+[`parity/README.md`](parity/README.md) has the setup, the commands of both sides, the differences between the two sides, the repeated runs, the judge checks and the revision each experiment used. Two points deviate from the adapter guide:
+
+- **Order of the runs**: The guide asks for a check on 5 to 10 tasks, then one full run, then three. Here each side ran 3 tasks as a check, and the three full runs were then started together on both sides. The experiment on hard Full tasks followed the order of the guide.
+- **Model id**: `deepseek-v4.1-flash` is an alias and the endpoint offers no dated id. All 1,068 runs report `deepseek-v4-1-flash-261017` for the agent. For the judge the id was saved only in the 16 requests that failed, which name the same id; for its other requests it is not known. In the experiment on hard Full tasks the id is saved for every judge request, and it is the same one.
 
 Links:
 - Original benchmark: [JetBrains-Research/git-good-bench](https://github.com/JetBrains-Research/git-good-bench/tree/b11ae6cd92be2b8b96e237d379427e04ad59c455) at `b11ae6c`
 - Reference harness: [YanggWendy/git-good-bench](https://github.com/YanggWendy/git-good-bench/tree/7ea93150b242e20f87f2ce88cc557a6e0fa2ed5c) at `7ea9315`
 - [Adapter PR](https://github.com/harbor-framework/adapters/pull/78) and [dataset PR](https://github.com/harbor-framework/harbor-datasets/pull/277)
-- Parity artifacts: [parity-experiments PR 281](https://huggingface.co/datasets/harborframework/parity-experiments/discussions/281). That repository does not accept uploads at the moment, so the files are at [yanggwendy/gitgoodbench-parity](https://huggingface.co/datasets/yanggwendy/gitgoodbench-parity/tree/809622b11177faee28549b6034a9c00b122e94d9/adapters/gitgoodbench), revision `809622b`, in the same layout.
+- Parity artifacts: [parity-experiments PR 281](https://huggingface.co/datasets/harborframework/parity-experiments/discussions/281). That repository does not accept uploads at the moment, so the files are at [yanggwendy/gitgoodbench-parity](https://huggingface.co/datasets/yanggwendy/gitgoodbench-parity/tree/b46d689593dae35063c74f301e263a0ed1a62851/adapters/gitgoodbench), revision `b46d689`, in the same layout.
 
 ### Oracle Verification
 
@@ -143,52 +169,23 @@ On Daytona with Harbor 0.27.0 and `ORACLE_MODE=true`:
 | Lite, the proposed dataset | 60/60 | 59/59 | 59/59 | 178/178 (100%) |
 | Full, `--split full` | 445/445 | 449/449 | 449/449 | 1,343/1,343 (100%) |
 
-The Lite run is on the current task files. The Full run predates the last verifier change; its saved repositories were graded again with the current verifier and all get the same verdict. The original side passes as well: 60/60 merge samples and both scenarios of the 59 `file_commit_chain` samples.
+Both runs predate the last change to the verifier of the judge-scored tasks, which fetches the earlier history of a repository when the agent's commits refer to it. A history that does not need it is graded on the same path as before, and the saved repositories of all judge-scored oracle trials, 118 in Lite and 898 in Full, pass the check that decides this. The Full run also predates the change before that one; its saved repositories were graded again with that verifier and all got the same verdict. The original side passes as well: 60/60 merge samples and both scenarios of the 59 `file_commit_chain` samples.
 
 For a merge task the oracle commits the ground-truth merge. For the other two scenarios it leaves the original history, which the judge can only call a tie, unsolved by the rule of the paper. The first author [agreed](https://github.com/harbor-framework/harbor/pull/3327#issuecomment-5905634867) that a tie may count as solved, so `ORACLE_MODE=true` accepts exactly the original commits without asking the judge. An oracle run therefore does not test the judge path. The parity runs do, on all 118 judge-scored Lite tasks, and so do the unit tests with fixed judge answers.
 
-Negative controls: on Daytona, ten wrong submissions for one merge task, `spulec-freezegun-merge-0000`, scored 0 and its reference solution scored 1 (`parity/results/verifier-controls-harbor-daytona.json`, with the merge verifier before its last change). The unit tests (`uv run --with pytest pytest tests`) run both verifiers on local repositories: forged or unreadable Git data is not solved, a judge without a verdict leaves no reward, and an empty or incomplete history is left to the judge, as in the original.
+Negative controls: on Daytona, ten wrong submissions for one merge task, `spulec-freezegun-merge-0000`, scored 0 and its reference solution scored 1 (`results_collection/verifier-controls-harbor-daytona.json` in the parity artifacts, with the merge verifier before its last change). The unit tests (`uv run --with pytest pytest tests`) run both verifiers on local repositories: forged or unreadable Git data is not solved, a judge without a verdict leaves no reward, and an empty or incomplete history is left to the judge, as in the original.
 
 ### Reproduction
 
-```bash
-export OPENAI_API_KEY="your_api_key"
-export OPENAI_BASE_URL="your_openai_compatible_endpoint"
-export JUDGE_MODEL=deepseek-v4.1-flash
+Harbor side, with `OPENAI_API_KEY`, `OPENAI_BASE_URL` and `JUDGE_MODEL=deepseek-v4.1-flash` set:
 
-# Harbor side: generate the 178 tasks, then 3 attempts on Daytona with Harbor 0.27.0
+```bash
+# Generate the 178 tasks, then 3 attempts on Daytona with Harbor 0.27.0
 cd src/gitgoodbench && uv run gitgoodbench && cd ../..
 uvx --from 'harbor[daytona]==0.27.0' harbor run -c src/gitgoodbench/parity/run_gitgoodbench_parity.yaml
-
-# Original side: reference harness at the revision of the runs
-git clone https://github.com/YanggWendy/git-good-bench.git && cd git-good-bench
-git checkout 7ea93150b242e20f87f2ce88cc557a6e0fa2ed5c
-docker build -f docker/cli-agent.Dockerfile --build-arg BASE_IMAGE=ubuntu:24.04 -t gitgoodbench-cli-agent .
-pip install docker datasets "mini-swe-agent==2.4.6" "litellm==1.111.0"
-
-# The 119 converted Lite samples: all but the excluded one
-python - <<'EOF' > lite-sample-ids.txt
-from datasets import load_dataset
-ids = load_dataset("JetBrains/git_good_bench-lite", split="train",
-                   revision="086d113d9e584ad0dde7cd08a693b17546800f2d")["id"]
-print("\n".join(sorted(i for i in ids if i != "coil_kt_coil_file_commit_chain_0003")))
-EOF
-
-python -m src.agent_client.run_cli_agent_benchmark --agent mini-swe-agent \
-    --model openai/deepseek-v4.1-flash --image gitgoodbench-cli-agent \
-    --scenario-types merge chunk rebase --sample-ids $(cat lite-sample-ids.txt) \
-    --hide-ground-truth --runs 3 --run-name mswea-deepseek-v4.1-flash-lite
-python -m src.agent_client.summarize_cli_agent_results results/mswea-deepseek-v4.1-flash-lite/results.jsonl
 ```
 
-These commands are the configuration of the reported runs, with two exceptions: the Harbor tasks of the runs were generated at adapter commit `e3938d7`, whose verifier gives the same verdicts as the current one (`parity/README.md`), and `extra_allowed_hosts` in the parity job file names the endpoint host of the runs, to be replaced with yours.
-
-For a new parity run, change four things:
-
-- Build the harness image on its default base (omit `--build-arg`), which has Python like the Harbor image.
-- Use the head of the `harbor-parity` branch, which records the model id that served the judge.
-- Use a model that can be requested by a dated id, for the agent and the judge.
-- Follow the order of the adapter guide: a check on 5 to 10 tasks, one full run, then three.
+The commands of the original side, the two points where they differ from the reported runs and what to change for a new parity run are in [`parity/README.md`](parity/README.md#reproduction). The commands of the experiment on hard Full tasks are in [`parity/full-hard-experiment.md`](parity/full-hard-experiment.md#reproduction).
 
 ## Notes & Caveats
 
@@ -198,9 +195,9 @@ For a new parity run, change four things:
 - **Judge limitations**: Inherited from the benchmark; the scoring is unchanged. Nothing checks that the agent committed all the changes, and commit messages and diffs go into the judge's request as they are. In checks with the judge of the parity runs it rejected empty histories and ignored a note addressed to the evaluator, but accepted a history with changes missing in 2 of 8 requests. At temperature 0 it does not always repeat a verdict: of 46 saved histories judged once more, 43 got the same reward. `parity/README.md` has the checks.
 - **Judge model**: The paper names none; its baseline is GPT-4o, so `JUDGE_MODEL` defaults to `gpt-4o`, asked at temperature 0 with the original response schema. If the judge cannot be reached or gives no verdict, no reward is written and the trial ends with an error. `verifier/details.json` records the model id the endpoint reports.
 - **`ORACLE_MODE`**: For oracle runs only. In an agent run it would let an interactive rebase that changes nothing pass.
-- **Verifier**: Runs in its own container (`environment_mode = "separate"`) on the `.git` directory the agent left, saved by Harbor as `artifacts/repo.git`. It takes trees and parents from commit objects whose content matches their id, and does not use the agent's Git configuration, hooks or any ref but the graded branch. The unit tests cover a forged commit-graph, replacement refs, grafts, a tampered commit, hostile configuration and repositories Git cannot read; each ends in a verdict that follows the real commits. The original commits of a judge-scored task are fetched into the verifier image at build time.
+- **Verifier**: Runs in its own container (`environment_mode = "separate"`) on the `.git` directory the agent left, saved by Harbor as `artifacts/repo.git`. It takes trees and parents from commit objects whose content matches their id, and does not use the agent's Git configuration, hooks or any ref but the graded branch. The unit tests cover a forged commit-graph, replacement refs, grafts, a tampered commit, hostile configuration and repositories Git cannot read; each ends in a verdict that follows the real commits. The original commits of a judge-scored task are fetched into the verifier image at build time. Git does not store an object twice, so a commit of the agent that brings back an earlier state of the project refers to objects of the earlier history, which stays in the agent's container. The verifier then fetches that history from GitHub and reads the commits with it.
 - **Ground truth**: The agent's container holds only the history the scenario needs, in `/opt/scenario/history.git`, borrowed through Git alternates. The build prunes the original merge commit and fails if it is still present; its id stays in a lower image layer (`scenario.json`) that the container does not show. For iterative committing the build fetches only the commit before the chain, and a unit test checks that the original commits are absent; in an interactive rebase they are the agent's input. With open network access an agent could fetch the answer from GitHub, hence the allowlist. A scan of the parity trajectories found no run using a hidden commit id. With so few commits, diffs and the rebase todo list show 7-character ids where a full clone shows up to 10.
-- **Parity environment**: The original-side container of the parity runs had no Python (`python: not found` in 359 of its 534 runs), while the Harbor image has it. In 111 of the 177 interactive rebase runs of the original side a step stopped on a "local changes would be overwritten" error that no Harbor run shows; the cause was not tracked down. See `parity/README.md`.
+- **Parity environment**: The original-side container of the Lite parity runs had no Python (`python: not found` in 359 of its 534 runs), while the Harbor image has it. In 111 of the 177 interactive rebase runs of the original side a step stopped on a "local changes would be overwritten" error that no Harbor run shows; the cause was not tracked down. See `parity/README.md`. In the experiment on hard Full tasks the original side ran in the Harbor image on a Linux filesystem, and neither message appears in any run.
 - **Build-time checks**: The image build replays the merge and fails if its conflict hunks differ from the ones quoted in the instruction. For all 508 converted `file_commit_chain` samples the patch files and the quoted commits are byte for byte what the original setup produces.
 - **Excluded samples** (`EXCLUDED_SAMPLES` in `adapter.py`): Seven samples are not converted, one in Lite and six in Full. A `file_commit_chain` sample gives two tasks, so Lite has 178 of the 180 scenarios of the paper and Full 1,343 of 1,350.
   - `coil-kt-coil-file-commit-chain-0003` (Lite): the repository's `.gitattributes` marks every file as text with LF line endings, so binary files it does not list as binary (`.mp4`, `.gif`, `.heic`, `.ico`) show as modified right after a checkout. The original harness cannot start the rebase (`cannot rebase: You have unstaged changes`), and the patch files of iterative committing would contain unrelated changes.
@@ -209,7 +206,7 @@ For a new parity run, change four things:
   - `apache-sedona-merge-0000` (Full): the files the dataset lists as conflicted are not in conflict.
   - `microsoft-olive-merge-0000` (Full): the repository is no longer on GitHub.
 - **Dataset irregularities**: `micrometer-metrics-micrometer-merge-0054` and `mockito-mockito-merge-0002` have one conflict the dataset does not list, recorded in `task.toml` under `metadata.unlisted_conflict_files` (25 tasks in Full). `montrealcorpustools-montreal-forced-aligner-file-commit-chain-0000` has 0 hunks to commit, as in the original prompt; Full has two more such samples.
-- **Long instructions**: An interactive rebase instruction quotes every commit of the rebase, up to 88 KB in Lite. Four instructions in Full exceed 128 KB, more than one command line argument can hold on Linux: both tasks of `apache-groovy-file-commit-chain-0000` and the rebase tasks of `apache-iceberg-file-commit-chain-0003` and `mekanism-mekanism-file-commit-chain-0005`.
+- **Long instructions**: An interactive rebase instruction quotes every commit of the rebase, up to 88 KB in Lite. Four instructions in Full exceed 128 KB, more than one command line argument can hold on Linux: both tasks of `apache-groovy-file-commit-chain-0000` and the rebase tasks of `apache-iceberg-file-commit-chain-0003` and `mekanism-mekanism-file-commit-chain-0005`. Harbor's mini-swe-agent agent passes the instruction as one argument (`--task=<text>`), so the parity run on hard Full tasks, which has the two Groovy tasks, gave it to the agent in a config file ([`parity/full-hard/ggb_parity_agent.py`](parity/full-hard/ggb_parity_agent.py)).
 - **Images**: Git 2.39 from Debian bookworm; other versions can cut conflict hunks differently. Builds fetch history from GitHub and can take several minutes and a few GB of disk; the tasks request 10 GB.
 - **Earlier experiment**: A first parity experiment covered the 60 merge tasks only. Its final repositories were not saved, so its runs cannot be graded again; see [`parity/earlier-merge-experiment.md`](parity/earlier-merge-experiment.md).
 
@@ -224,7 +221,7 @@ For a new parity run, change four things:
 ## Troubleshooting
 
 - **`could not fetch <commit>` during generation or image build**: GitHub is unreachable or rate limiting; run again. If the commit was removed upstream, the sample cannot be built.
-- **`network_mode='allowlist' is not supported by docker environment`**: Docker Desktop for macOS cannot enforce the allowlist. Use OrbStack, a Linux host or Daytona (`-e daytona`).
+- **`network_mode='allowlist' is not supported by docker environment`**, or **`this environment cannot change network policy after start`**: Docker Desktop for macOS cannot enforce the allowlist. Use OrbStack, a Linux host or Daytona (`-e daytona`).
 - **Image build fails with `The conflict hunks in the image differ`**: The Git in the image cut the conflicts differently from the Git that generated the task. Regenerate the task.
 - **`OPENAI_API_KEY is not set`, or the oracle scores 0 on the judge-scored tasks**: Set `OPENAI_API_KEY` for agent runs, or `ORACLE_MODE=true` for an oracle run.
 - **A trial scored 0**: `verifier/details.json` records what the verifier found, including both answers of the judge. `verifier/agent_history.txt` and `verifier/ground_truth_history.txt` are the two histories it compared.

@@ -1,0 +1,35 @@
+# Harbor side of the GitGoodBench parity run on hard Full tasks, one run.
+#
+#   PYTHONPATH=src/gitgoodbench/parity/full-hard harbor run \
+#       -c src/gitgoodbench/parity/full-hard/run_gitgoodbench_full_hard_parity.yaml \
+#       --job-name full-hard-run1
+#
+# mini-swe-agent 2.4.6 with deepseek-v4-1-flash-261017 (requested as
+# deepseek-v4.1-flash, chat completions via litellm) on the 120 tasks of
+# task-ids.txt on Daytona. The agent is Harbor's mini-swe-agent agent with a
+# pinned toolchain and the task in a config file (ggb_parity_agent.py, which
+# has to be on PYTHONPATH). The environment must provide OPENAI_API_KEY,
+# OPENAI_BASE_URL and JUDGE_MODEL=deepseek-v4.1-flash, as for the Lite job.
+# ../full-hard-experiment.md describes both sides and gives the Harbor version.
+jobs_dir: jobs
+n_attempts: 1
+n_concurrent_trials: 16
+environment:
+  type: daytona
+  force_build: false
+  delete: true
+agents:
+  - import_path: ggb_parity_agent:ParityMiniSweAgent
+    model_name: openai/deepseek-v4.1-flash
+    kwargs:
+      version: "2.4.6"
+    # The agent phase only allows model APIs (task.toml). This adds the host of
+    # the endpoint the parity runs used; replace it with your endpoint's host.
+    extra_allowed_hosts:
+      - app.ppapi.ai
+datasets:
+  # The 120 tasks. Generate with:
+  # cd src/gitgoodbench && uv run gitgoodbench --split full \
+  #     --output-dir ../../datasets/gitgoodbench-full-hard \
+  #     --task-ids $(cat parity/full-hard/task-ids.txt)
+  - path: datasets/gitgoodbench-full-hard

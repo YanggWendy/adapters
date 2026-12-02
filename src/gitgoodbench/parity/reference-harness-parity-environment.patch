@@ -1,0 +1,1025 @@
+diff --git a/src/agent_client/agents/cli_agent.py b/src/agent_client/agents/cli_agent.py
+index 6ec66bb..5c36a68 100644
+--- a/src/agent_client/agents/cli_agent.py
++++ b/src/agent_client/agents/cli_agent.py
+@@ -7,6 +7,7 @@ prepared by ``ScenarioEnvironmentManager``. The agent reads its prompt from a
+ file that is shared with the container and works directly in the checkout; the
+ environment setup and the evaluation are not touched.
+ """
++import json
+ import shlex
+ import subprocess
+ import time
+@@ -19,6 +20,48 @@ CODEX_EXEC_FLAGS = ('--dangerously-bypass-approvals-and-sandbox --skip-git-repo-
+                     '--json --enable unified_exec')
+ 
+ 
++# Kills every process of the container except its init process and the killing
++# shell. Reads /proc, so it does not need procps in the image.
++KILL_ALL_PROCESSES = ('for d in /proc/[0-9]*; do p=${d#/proc/}; '
++                      '[ "$p" -ne 1 ] && [ "$p" -ne $$ ] && kill -9 "$p" 2>/dev/null; done; true')
++
++
++SUBMIT_COMMAND = 'echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT'
++
++
++def task_config_yaml(task: str) -> str:
++    """A mini-swe-agent config file that holds the task.
++
++    ``--task=<text>`` is one command line argument, and Linux limits one
++    argument to 128 KB; some prompts are longer. mini-swe-agent reads
++    ``run.task`` of a config file the same way (``minisweagent/run/mini.py``).
++    """
++    import yaml
++
++    text = yaml.safe_dump({'run': {'task': task}}, allow_unicode=True)
++    if yaml.safe_load(text)['run']['task'] != task:
++        raise ValueError('the task text does not survive the YAML file')
++    return text
++
++
++def without_leading_blank_lines(prompt: str) -> str:
++    """The prompt as Harbor hands an instruction to its agent.
++
++    Harbor drops the blank lines an instruction starts with (``strip_canary`` in
++    ``harbor/models/task/task.py``); the interactive rebase prompt starts with one.
++    """
++    lines = prompt.split('\n')
++    first = next((i for i, line in enumerate(lines) if line.strip()), len(lines))
++    return '\n'.join(lines[first:])
++
++
++def deterministic_outputs(commands: List[str]) -> List[dict]:
++    """Answers for mini-swe-agent's deterministic test model: one command per step, then submit."""
++    return [{'role': 'assistant', 'content': f'Step {i}.',
++             'extra': {'actions': [{'command': command}], 'cost': 0.0, 'timestamp': 0}}
++            for i, command in enumerate([*commands, SUBMIT_COMMAND], start=1)]
++
++
+ @dataclass
+ class AgentRun:
+     agent: str
+@@ -55,6 +98,10 @@ class CliAgent:
+         """Bash command that stops a still running agent after a timeout."""
+         return 'true'
+ 
++    def environment(self) -> Dict[str, str]:
++        """Variables set for the agent process in addition to the ones of ``env_file``."""
++        return {}
++
+     def run(self, container_id: str, workdir: str, prompt_file: str, log_dir: str, scenario: dict,
+             env_file: Optional[str] = None, host_prompt_file: Optional[str] = None,
+             host_log_dir: Optional[str] = None) -> AgentRun:
+@@ -74,6 +121,8 @@ class CliAgent:
+         docker_command: List[str] = ['docker', 'exec', '-w', workdir]
+         if env_file:
+             docker_command += ['--env-file', env_file]
++        for key, value in self.environment().items():
++            docker_command += ['--env', f'{key}={value}']
+         docker_command += [container_id, 'bash', '-c', self.command(prompt_file, log_dir, scenario)]
+ 
+         start = time.time()
+@@ -238,6 +287,105 @@ class MiniSweAgent(CliAgent):
+                         duration_s=round(time.time() - start, 1), output_tail=(output or '')[-4000:])
+ 
+ 
++class SandboxMiniSweAgent(CliAgent):
++    """mini-swe-agent installed in the scenario container and run there, as Harbor runs it.
++
++    The image must hold the agent, see ``docker/parity/Dockerfile``. The command
++    is the one Harbor's mini-swe-agent agent builds for an OpenAI-compatible
++    endpoint, the ``X-Session-ID`` header included, so the agent process, its
++    working directory and the way its commands run are the same on both sides.
++    One thing differs from Harbor's command, on both sides of the parity run:
++    the task is given in a config file instead of ``--task`` (see
++    ``task_config_yaml``). The task is the prompt without the blank lines it
++    starts with, which Harbor removes from an instruction.
++
++    With ``capture`` no model is called. mini-swe-agent runs with its
++    deterministic test model, whose first command runs the collectors of
++    ``docker/parity`` and whose second one submits. The collectors therefore
++    see what a command of the agent sees, and the trajectory shows the prompt
++    the agent received.
++    """
++
++    name = 'mini-swe-agent'
++    LITELLM_TIMEOUT_S = 3600  # Harbor's _DEFAULT_LITELLM_TIMEOUT_SEC
++    COLLECTORS = ('collect_task_state.py', 'collect_environment.py')
++
++    def __init__(self, model: str, base_url: Optional[str] = None, timeout_s: int = 1800, capture: bool = False,
++                 probe_hosts: Optional[List[str]] = None):
++        super().__init__(timeout_s=timeout_s)
++        self.model = model
++        self.base_url = base_url
++        self.capture = capture
++        self.probe_hosts = probe_hosts or []
++        self._session_id: Optional[str] = None
++
++    def describe(self) -> Dict[str, object]:
++        return {**super().describe(), 'model': self.model, 'base_url': self.base_url,
++                'execution': 'in-container', 'config': 'mini', 'litellm_timeout_s': self.LITELLM_TIMEOUT_S,
++                'task_passed_as': 'run.task of a config file',
++                'model_class': 'deterministic (no model call)' if self.capture else None}
++
++    def environment(self) -> Dict[str, str]:
++        return {'MSWEA_CONFIGURED': 'true', 'MSWEA_COST_TRACKING': 'ignore_errors'}
++
++    def kill_command(self) -> str:
++        return KILL_ALL_PROCESSES
++
++    def capture_command(self, log_dir: str) -> str:
++        probes = ''.join(f' --probe-host {shlex.quote(host)}' for host in self.probe_hosts)
++        return (f'python3 {shlex.quote(log_dir)}/collect_task_state.py . --output {shlex.quote(log_dir)}/task-state.json'
++                f' && python3 {shlex.quote(log_dir)}/collect_environment.py{probes}'
++                f' --output {shlex.quote(log_dir)}/environment.json && echo captured')
++
++    def command(self, prompt_file: str, log_dir: str, scenario: dict) -> str:
++        config_flags = f'-c mini -c model.model_kwargs.timeout={self.LITELLM_TIMEOUT_S} '
++        if self._session_id:
++            header = f'model.model_kwargs.extra_headers.X-Session-ID={self._session_id}'
++            config_flags += f'-c {shlex.quote(header)} '
++        if self.base_url:
++            config_flags += f"-c {shlex.quote('model.model_kwargs.api_base=' + self.base_url)} "
++        config_flags += f'-c {shlex.quote(log_dir + "/task.yaml")} '
++        if self.capture:
++            outputs = json.dumps(deterministic_outputs([self.capture_command(log_dir)]))
++            config_flags += ('-c model.model_class=deterministic -c environment.timeout=900 '
++                             f'-c {shlex.quote("model.outputs=" + outputs)} ')
++        trajectory = f'{log_dir}/mini-swe-agent.trajectory.json'
++        # The harness starts the container with GIT_TERMINAL_PROMPT=0 for its own clone; a Harbor sandbox has no
++        # such variable.
++        return ('unset GIT_TERMINAL_PROMPT; '
++                'if [ -f "$HOME/.local/bin/env" ]; then . "$HOME/.local/bin/env"; '
++                'else export PATH="$HOME/.local/bin:$PATH"; fi; '
++                f'mini-swe-agent --yolo --model={shlex.quote(self.model)} '
++                f'--output={shlex.quote(trajectory)} --cost-limit 0 '
++                f'{config_flags}'
++                f'--exit-immediately 2>&1 </dev/null | tee {shlex.quote(log_dir + "/mini-swe-agent.txt")}')
++
++    def run(self, container_id: str, workdir: str, prompt_file: str, log_dir: str, scenario: dict,
++            env_file: Optional[str] = None, host_prompt_file: Optional[str] = None,
++            host_log_dir: Optional[str] = None) -> AgentRun:
++        import shutil
++        from pathlib import Path
++
++        if not host_prompt_file or not host_log_dir:
++            raise ValueError('mini-swe-agent needs the host paths of the prompt and the log directory')
++        host_dir = Path(host_log_dir)
++        task = without_leading_blank_lines(Path(host_prompt_file).read_text())
++        (host_dir / 'task.yaml').write_text(task_config_yaml(task))
++        helpers = ['task.yaml']
++        if self.capture:
++            source = Path(__file__).resolve().parents[3] / 'docker' / 'parity'
++            for name in self.COLLECTORS:
++                shutil.copyfile(source / name, host_dir / name)
++            helpers += self.COLLECTORS
++        self._session_id = f'{Path(log_dir).parent.name}-{Path(log_dir).name}__agent'
++        try:
++            return super().run(container_id, workdir, prompt_file, log_dir, scenario, env_file=env_file,
++                               host_prompt_file=host_prompt_file, host_log_dir=host_log_dir)
++        finally:
++            for name in helpers:
++                (host_dir / name).unlink(missing_ok=True)
++
++
+ class OracleAgent(CliAgent):
+     """Reproduces the ground truth.
+ 
+@@ -281,7 +429,8 @@ class NopAgent(CliAgent):
+ 
+ 
+ def build_agent(name: str, model: Optional[str] = None, base_url: Optional[str] = None,
+-                wire_api: str = 'chat', timeout_s: int = 1800) -> CliAgent:
++                wire_api: str = 'chat', timeout_s: int = 1800, in_container: bool = False,
++                capture: bool = False, probe_hosts: Optional[List[str]] = None) -> CliAgent:
+     if name == 'codex':
+         if not model:
+             raise ValueError('--model is required for the codex agent')
+@@ -289,6 +438,11 @@ def build_agent(name: str, model: Optional[str] = None, base_url: Optional[str]
+     if name == 'mini-swe-agent':
+         if not model:
+             raise ValueError('--model is required for the mini-swe-agent agent')
++        if in_container:
++            return SandboxMiniSweAgent(model=model, base_url=base_url, timeout_s=timeout_s, capture=capture,
++                                       probe_hosts=probe_hosts)
++        if capture:
++            raise ValueError('--capture needs --agent-in-container')
+         return MiniSweAgent(model=model, base_url=base_url, timeout_s=timeout_s)
+     if name == 'oracle':
+         return OracleAgent(timeout_s=timeout_s)
+diff --git a/src/agent_client/data/hf_dataset_provider.py b/src/agent_client/data/hf_dataset_provider.py
+index a6dc72b..db032e1 100644
+--- a/src/agent_client/data/hf_dataset_provider.py
++++ b/src/agent_client/data/hf_dataset_provider.py
+@@ -7,7 +7,12 @@ instead, so that the harness can run outside the original infrastructure.
+ """
+ from typing import Generator, Iterable, Optional
+ 
+-from datasets import load_dataset
++import json
++
++try:
++    from datasets import load_dataset
++except ImportError:  # only a local .jsonl export can be read then
++    load_dataset = None
+ 
+ from src.data_processing_scripts.schemas import SampleDataRowV4
+ 
+@@ -32,7 +37,12 @@ class HFGitDatasetProvider:
+             sample_ids: Only keep these sample ids (None keeps all). Unknown ids raise a ValueError.
+             dataset_path: Local ``.json``/``.jsonl``/``.parquet``/``.csv`` export to read instead of the Hub.
+         """
+-        if dataset_path:
++        if dataset_path and dataset_path.endswith('.jsonl') and load_dataset is None:
++            with open(dataset_path) as f:
++                rows = [json.loads(line) for line in f if line.strip()]
++        elif load_dataset is None:
++            raise ImportError('the datasets package is needed for everything except a local .jsonl export')
++        elif dataset_path:
+             if dataset_path.endswith(('.json', '.jsonl')):
+                 file_type = 'json'
+             elif dataset_path.endswith('.csv'):
+diff --git a/src/agent_client/run_cli_agent_benchmark.py b/src/agent_client/run_cli_agent_benchmark.py
+index bc4867e..6863080 100644
+--- a/src/agent_client/run_cli_agent_benchmark.py
++++ b/src/agent_client/run_cli_agent_benchmark.py
+@@ -52,7 +52,8 @@ from typing import Dict, List, Optional, Set, Tuple
+ import docker
+ from docker.types import Mount
+ 
+-from src.agent_client.agents.cli_agent import CliAgent, build_agent
++from src.agent_client.agents.cli_agent import (KILL_ALL_PROCESSES, CliAgent, SandboxMiniSweAgent, build_agent,
++                                               without_leading_blank_lines)
+ from src.agent_client.data.cli_prompt_provider import CliPromptProvider
+ from src.agent_client.data.hf_dataset_provider import LITE_DATASET, HFGitDatasetProvider
+ from src.agent_client.environment.evaluator import Evaluator
+@@ -73,7 +74,8 @@ MERGE_CONTEXTS = [
+     AvailableContext.FILES_WITH_CONFLICTS,
+     AvailableContext.ALL_MERGE_CONFLICTS,
+ ]
+-AGENT_ENV_VARS = ('OPENAI_API_KEY', 'OPENAI_BASE_URL')
++# OPENAI_API_BASE is the second name Harbor gives the endpoint in the agent's environment.
++AGENT_ENV_VARS = ('OPENAI_API_KEY', 'OPENAI_BASE_URL', 'OPENAI_API_BASE')
+ # Command line names of the scenarios. A file_commit_chain sample is run as
+ # chunk, then rebase, the order of run_agent_client.py.
+ SCENARIO_TYPES = {
+@@ -103,6 +105,14 @@ def parse_args() -> argparse.Namespace:
+                         help='Scenarios to run (default: merge). chunk and rebase are the two scenarios of the '
+                              'file_commit_chain samples and need the LLM judge')
+     parser.add_argument('--agent', choices=['codex', 'mini-swe-agent', 'oracle', 'nop'], default='codex')
++    parser.add_argument('--capture', action='store_true',
++                        help='mini-swe-agent in the container, without a model call: its deterministic test model '
++                             'runs the collectors of docker/parity as an agent command and submits. Saves the '
++                             'state and the environment an agent starts from and the prompt it receives.')
++    parser.add_argument('--probe-hosts', nargs='*', default=None,
++                        help='With --capture: hosts whose reachability from an agent command is recorded')
++    parser.add_argument('--skip-evaluation', action='store_true',
++                        help='Stop after the agent: no evaluation, the record gets the status "captured"')
+     parser.add_argument('--model', default=None,
+                         help='Model name passed to the agent (codex: provider model id; mini-swe-agent: litellm name such as openai/<model>)')
+     parser.add_argument('--base-url', default=os.environ.get('OPENAI_BASE_URL'),
+@@ -110,6 +120,9 @@ def parse_args() -> argparse.Namespace:
+     parser.add_argument('--wire-api', choices=['chat', 'responses'], default='chat',
+                         help='Codex wire API for a custom --base-url provider (default: %(default)s)')
+     parser.add_argument('--runs', type=int, default=1, help='Runs per sample (default: %(default)s)')
++    parser.add_argument('--run-index', type=int, default=None,
++                        help='Only make the run with this number (default: runs 1 to --runs). For one process, '
++                             'and so one fresh container, per run.')
+     parser.add_argument('--run-name', default=None, help='Results sub-directory (default: <agent>-<model>-<date>)')
+     parser.add_argument('--results-dir', default='results', help='Where results are written (default: %(default)s)')
+     parser.add_argument('--image', default='gitgoodbench-cli-agent:latest',
+@@ -117,6 +130,26 @@ def parse_args() -> argparse.Namespace:
+     parser.add_argument('--work-dir', default='agent_work_dir',
+                         help='Host directory bind-mounted at /usr/code in the container (default: %(default)s)')
+     parser.add_argument('--agent-timeout', type=int, default=1800, help='Seconds per agent run (default: %(default)s)')
++    parser.add_argument('--agent-in-container', action='store_true',
++                        help='mini-swe-agent: run the agent inside the scenario container, as Harbor does, instead '
++                             'of on the host. The image must hold the agent (docker/parity/Dockerfile).')
++    parser.add_argument('--container-cpus', type=float, default=None,
++                        help='CPU limit of the scenario container (default: none)')
++    parser.add_argument('--container-pids-limit', type=int, default=None,
++                        help='Process limit of the scenario container (default: none)')
++    parser.add_argument('--setup-git-abbrev', type=int, default=None,
++                        help='core.abbrev in the container while the scenario is set up and the prompt is built, '
++                             'removed before the agent starts. The Harbor tasks quote ids with 7 characters; Git '
++                             'would choose more in a large clone.')
++    parser.add_argument('--container-memory', default=None,
++                        help='Memory limit of the scenario container, e.g. 4g (default: none)')
++    parser.add_argument('--no-git-lfs', action='store_true',
++                        help='Do not install Git LFS in the container: files stored with LFS stay pointer files, '
++                             'as in the Harbor task images')
++    parser.add_argument('--agent-phase-hook', default=None,
++                        help='Executable called on the host as `<hook> restrict|open <container name>` around the '
++                             'agent phase when the ground truth is hidden. It replaces the disconnection of the '
++                             'container from its networks and has to leave only the model endpoint reachable.')
+     parser.add_argument('--hide-ground-truth', action='store_true',
+                         help='After the scenario is set up, drop every ref the scenario does not need and prune the '
+                              'clone, so that the ground truth (the merge commit, or the commits of an iterative '
+@@ -173,7 +206,8 @@ def write_env_file(directory: Path) -> Optional[str]:
+     return path
+ 
+ 
+-def start_container(client: docker.DockerClient, image: str, host_work_dir: Path, name: str):
++def start_container(client: docker.DockerClient, image: str, host_work_dir: Path, name: str,
++                    cpus: Optional[float] = None, memory: Optional[str] = None, pids_limit: Optional[int] = None):
+     """Starts the long-lived scenario container with the work directory bind-mounted at /usr/code.
+ 
+     Mirrors ``DockerManager.run_container``: ``tail -f /dev/null`` keeps the
+@@ -188,6 +222,9 @@ def start_container(client: docker.DockerClient, image: str, host_work_dir: Path
+         working_dir=CONTAINER_WORK_DIR,
+         environment={'GIT_TERMINAL_PROMPT': '0'},
+         mounts=[Mount(target=CONTAINER_WORK_DIR, source=str(host_work_dir), type='bind')],
++        **({'nano_cpus': int(cpus * 1_000_000_000)} if cpus else {}),
++        **({'mem_limit': memory} if memory else {}),
++        **({'pids_limit': pids_limit} if pids_limit else {}),
+     )
+     deadline = time.time() + 300
+     while time.time() < deadline:
+@@ -365,6 +402,24 @@ def set_network(container, connected: bool) -> None:
+             raise ScenarioEnvironmentException(f'docker network {"connect" if connected else "disconnect"} failed: {result.stderr.strip()}')
+ 
+ 
++def set_agent_phase(container, restricted: bool, hook: Optional[str]) -> None:
++    """Limits what the container can reach while the agent works, or lifts the limit.
++
++    Without a hook the container is disconnected from its networks (the agent
++    then runs on the host). With a hook, for an agent that runs inside the
++    container, the hook has to leave only the model endpoint reachable.
++    """
++    if not hook:
++        set_network(container, connected=not restricted)
++        return
++    result = subprocess.run([hook, 'restrict' if restricted else 'open', container.name],
++                            capture_output=True, text=True, timeout=300)
++    if result.returncode != 0:
++        raise ScenarioEnvironmentException(
++            f'agent phase hook {"restrict" if restricted else "open"} failed: '
++            f'{(result.stdout + result.stderr).strip()[-2000:]}')
++
++
+ def exec_output(container, manager: ScenarioEnvironmentManager, command: str) -> str:
+     err_code, output = container.exec_run(['bash', '-c', command], workdir=manager.repository_work_dir)
+     if err_code != 0:
+@@ -453,7 +508,9 @@ def new_manager(container, sample: SampleDataRowV4, host_agent_work_dir: Path,
+ def run_scenario(container, manager: ScenarioEnvironmentManager, sample: SampleDataRowV4, scenario: dict,
+                  run_index: int, agent: CliAgent, host_work_dir: Path, run_dir: Path,
+                  env_file: Optional[str], hide_ground_truth_commit: bool = False,
+-                 scenario_type: ScenarioType = ScenarioType.MERGE, oracle_mode: bool = False) -> Tuple[Dict, bool]:
++                 scenario_type: ScenarioType = ScenarioType.MERGE, oracle_mode: bool = False,
++                 agent_phase_hook: Optional[str] = None, skip_evaluation: bool = False,
++                 setup_git_abbrev: Optional[int] = None) -> Tuple[Dict, bool]:
+     """Sets up the scenario, runs the agent, evaluates and tears the scenario down.
+ 
+     Returns:
+@@ -486,6 +543,8 @@ def run_scenario(container, manager: ScenarioEnvironmentManager, sample: SampleD
+     repository_ok = True
+     bundle = str(sample_log_dir / 'ground-truth.bundle')  # host side only, never inside the bind mount
+     try:
++        if setup_git_abbrev:
++            container.exec_run(f'git config --system core.abbrev {setup_git_abbrev}')
+         manager.set_scenario(copy.deepcopy(scenario))
+         manager.set_scenario_type(scenario_type)
+         manager.setup_scenario_preconditions()
+@@ -494,12 +553,14 @@ def run_scenario(container, manager: ScenarioEnvironmentManager, sample: SampleD
+                 hide_ground_truth(container, manager, scenario, bundle)
+             else:
+                 hide_chain_ground_truth(container, manager, scenario_type, scenario, bundle)
+-            set_network(container, connected=False)
++            set_agent_phase(container, restricted=True, hook=agent_phase_hook)
+             record['ground_truth_hidden'] = True
+             repository_ok = False  # the pruned clone is not reusable for another run
+         prompt = build_prompt(container, manager, sample, scenario_type, scenario, record)
+         (host_shared_dir / 'prompt.md').write_text(prompt)
+         (sample_log_dir / 'prompt.md').write_text(prompt)
++        if setup_git_abbrev:
++            container.exec_run('git config --system --unset core.abbrev')
+         record['setup_s'] = round(time.time() - started, 1)
+ 
+         logging.info(f'[{label}] running agent {agent.name}')
+@@ -512,6 +573,14 @@ def run_scenario(container, manager: ScenarioEnvironmentManager, sample: SampleD
+         record['agent_exit_code'] = agent_run.exit_code
+         record['agent_timed_out'] = agent_run.timed_out
+         record['agent_duration_s'] = agent_run.duration_s
++        # Compared with the prompt as the agent's task was read from the file (line endings as text).
++        prompt_as_read = (sample_log_dir / 'prompt.md').read_text()
++        record.update(prompt_delivery(
++            host_shared_dir / 'mini-swe-agent.trajectory.json',
++            without_leading_blank_lines(prompt_as_read) if isinstance(agent, SandboxMiniSweAgent)
++            else prompt_as_read))
++        # Nothing the agent started may still run when its files are read and the ground truth returns.
++        kill_leftover_processes(container, label)
+         (sample_log_dir / 'agent-output-tail.txt').write_text(agent_run.output_tail)
+         for item in host_shared_dir.iterdir():
+             if item.name == 'prompt.md':
+@@ -522,8 +591,12 @@ def run_scenario(container, manager: ScenarioEnvironmentManager, sample: SampleD
+             else:
+                 shutil.copy2(item, target)
+ 
++        if skip_evaluation:
++            record['status'] = 'captured'
++            record.pop('solved', None)
++            return record, repository_ok
+         if hide_ground_truth_commit:
+-            set_network(container, connected=True)
++            set_agent_phase(container, restricted=False, hook=agent_phase_hook)
+             restore_ground_truth(container, manager, scenario, bundle)
+         if oracle_mode and not is_merge and is_original_history(container, manager, scenario):
+             # The judge can only call the original history a tie, which the first author agreed to count as solved.
+@@ -564,7 +637,7 @@ def run_scenario(container, manager: ScenarioEnvironmentManager, sample: SampleD
+         kill_leftover_processes(container, label)
+         if hide_ground_truth_commit:
+             try:
+-                set_network(container, connected=True)
++                set_agent_phase(container, restricted=False, hook=agent_phase_hook)
+             except Exception as e:  # noqa: BLE001
+                 logging.warning(f'[{label}] could not reconnect the container network: {e}')
+             Path(bundle).unlink(missing_ok=True)
+@@ -581,6 +654,26 @@ def run_scenario(container, manager: ScenarioEnvironmentManager, sample: SampleD
+     return record, repository_ok
+ 
+ 
++def prompt_delivery(trajectory: Path, prompt: str) -> Dict:
++    """Whether the trajectory of mini-swe-agent shows the complete prompt in the agent's first user message."""
++    if not trajectory.exists():
++        return {'trajectory_saved': False}
++    try:
++        messages = json.loads(trajectory.read_text()).get('messages', [])
++    except ValueError:
++        return {'trajectory_saved': False}
++    texts = []
++    for message in messages:
++        if message.get('role') == 'user':
++            content = message.get('content')
++            if isinstance(content, list):
++                content = ''.join(part.get('text', '') for part in content if isinstance(part, dict))
++            texts.append(content or '')
++            break
++    return {'trajectory_saved': True, 'prompt_bytes': len(prompt.encode()),
++            'prompt_delivered': bool(texts) and prompt in texts[0]}
++
++
+ def kill_leftover_processes(container, label: str) -> None:
+     """Kill every process the agent left behind in the container.
+ 
+@@ -589,10 +682,8 @@ def kill_leftover_processes(container, label: str) -> None:
+     running inside the container and would compete for CPU with the following runs. Only the
+     container's init process (``tail -f /dev/null``) and the killing shell survive.
+     """
+-    script = ('for p in $(ps -o pid= -A); do [ "$p" -ne 1 ] && [ "$p" -ne $$ ] && kill -9 "$p" 2>/dev/null; '
+-              'done; true')
+     try:
+-        err_code, output = container.exec_run(['sh', '-c', script], privileged=False)
++        err_code, output = container.exec_run(['sh', '-c', KILL_ALL_PROCESSES], privileged=False)
+     except Exception as e:  # noqa: BLE001
+         logging.warning(f'[{label}] could not kill leftover processes: {e}')
+         return
+@@ -613,7 +704,11 @@ def main() -> int:
+     shard_index, shard_count = parse_shard(args.shard)
+ 
+     agent = build_agent(args.agent, model=args.model, base_url=args.base_url, wire_api=args.wire_api,
+-                        timeout_s=args.agent_timeout)
++                        timeout_s=args.agent_timeout, in_container=args.agent_in_container,
++                        capture=args.capture, probe_hosts=args.probe_hosts)
++    run_indices = [args.run_index] if args.run_index else list(range(1, args.runs + 1))
++    if args.no_git_lfs:
++        ScenarioEnvironmentManager._setup_git_lfs = lambda self: None
+     scenario_types = [SCENARIO_TYPES[name] for name in SCENARIO_TYPES if name in args.scenario_types]
+     if args.agent == 'oracle' and args.hide_ground_truth:
+         raise SystemExit('--agent oracle takes the ground truth from the clone and cannot be combined with '
+@@ -636,9 +731,15 @@ def main() -> int:
+         'dataset': args.dataset_path or args.dataset,
+         'scenario_types': [scenario_type.value for scenario_type in scenario_types],
+         'samples': [sample.id for sample in samples],
+-        'runs': args.runs,
++        'runs': run_indices,
+         'shard': args.shard,
+         'image': args.image,
++        'container_cpus': args.container_cpus,
++        'container_memory': args.container_memory,
++        'container_pids_limit': args.container_pids_limit,
++        'setup_git_abbrev': args.setup_git_abbrev,
++        'git_lfs': not args.no_git_lfs,
++        'agent_phase_hook': bool(args.agent_phase_hook),
+         'hide_ground_truth': args.hide_ground_truth,
+         'oracle_mode': args.oracle_mode,
+         'judge': judge.judge_settings() if any(t is not ScenarioType.MERGE for t in scenario_types) else None,
+@@ -655,7 +756,9 @@ def main() -> int:
+         stale.remove(force=True)
+     except docker.errors.NotFound:
+         pass
+-    container = start_container(client, args.image, host_work_dir, container_name)
++    container = start_container(client, args.image, host_work_dir, container_name,
++                                cpus=args.container_cpus, memory=args.container_memory,
++                                pids_limit=args.container_pids_limit)
+     # The rebase scenario pauses the rebase with ../sequence_editor.sh, as run_agent_client.py sets it up.
+     shutil.copyfile(SEQUENCE_EDITOR, host_work_dir / 'sequence_editor.sh')
+     (host_work_dir / 'sequence_editor.sh').chmod(0o755)
+@@ -667,7 +770,7 @@ def main() -> int:
+             sample_scenario_types = [scenario_type for scenario_type in scenario_types
+                                      if SAMPLE_TYPE_OF[SCENARIO_NAMES[scenario_type]] == sample.sample_type]
+             pending = [(scenario_type, run) for scenario_type in sample_scenario_types
+-                       for run in range(1, args.runs + 1)
++                       for run in run_indices
+                        if (sample.id, scenario_type.value, run) not in done]
+             if not pending:
+                 logging.info(f'[{sample.id}] all runs done, skipping')
+@@ -698,7 +801,10 @@ def main() -> int:
+                 record, repository_ok = run_scenario(container, manager, sample, scenario, run, agent,
+                                                      host_work_dir, run_dir, env_file,
+                                                      hide_ground_truth_commit=args.hide_ground_truth,
+-                                                     scenario_type=scenario_type, oracle_mode=args.oracle_mode)
++                                                     scenario_type=scenario_type, oracle_mode=args.oracle_mode,
++                                                     agent_phase_hook=args.agent_phase_hook,
++                                                     skip_evaluation=args.skip_evaluation,
++                                                     setup_git_abbrev=args.setup_git_abbrev)
+                 append_result(results_file, record)
+                 if (scenario_type, run) != pending[-1]:
+                     if not repository_ok:
+diff --git a/docker/parity/Dockerfile b/docker/parity/Dockerfile
+new file mode 100644
+index 0000000..d538a65
+--- /dev/null
++++ b/docker/parity/Dockerfile
+@@ -0,0 +1,25 @@
++# Scenario container of the original side for a parity run against the Harbor
++# adapter.
++#
++# Same base image, packages and Git settings as the Harbor task images (the
++# adapter's task-template/environment/Dockerfile), followed by the agent as
++# Harbor installs it in the sandbox before the agent starts. Git LFS, ripgrep
++# and procps are left out because the Harbor task images do not have them.
++ARG BASE_IMAGE=python:3.12-slim-bookworm
++FROM ${BASE_IMAGE}
++
++RUN apt-get update \
++    && apt-get install -y --no-install-recommends git ca-certificates \
++    && rm -rf /var/lib/apt/lists/*
++
++RUN git config --system user.name "vcs-agent" \
++    && git config --system user.email "vcs@agent.takeover" \
++    && git config --system core.editor "true" \
++    && git config --system advice.detachedHead false \
++    && git config --system safe.directory '*'
++
++COPY install_agent.sh agent-toolchain.requirements.txt /tmp/agent/
++RUN bash /tmp/agent/install_agent.sh /tmp/agent/agent-toolchain.requirements.txt \
++    && rm -rf /tmp/agent
++
++WORKDIR /usr/code
+diff --git a/docker/parity/agent-toolchain.requirements.txt b/docker/parity/agent-toolchain.requirements.txt
+new file mode 100644
+index 0000000..e19d263
+--- /dev/null
++++ b/docker/parity/agent-toolchain.requirements.txt
+@@ -0,0 +1,95 @@
++aiohappyeyeballs==2.7.1
++aiohttp==3.14.5
++aiosignal==1.4.0
++annotated-doc==0.0.7
++annotated-types==0.8.0
++anyio==4.16.0
++attrs==26.1.0
++boto3==1.44.13
++botocore==1.44.13
++certifi==2026.11.20
++cffi==2.1.1
++charset-normalizer==3.5.3
++click==8.5.1
++cryptography==50.0.2
++datasets==5.2.0
++dill==0.4.1
++fastapi==0.165.0
++fastuuid==0.14.0
++filelock==4.3.2
++frozenlist==1.8.0
++fsspec==2026.9.0
++h11==0.16.0
++h2==4.4.1
++hf-xet==1.8.0
++hpack==4.2.0
++httpcore==1.0.9
++httpcore2==2.16.2
++httpx==0.29.0
++httpx2==2.16.2
++huggingface_hub==2.5.0
++hyperframe==6.1.0
++idna==3.20
++importlib_metadata==8.9.0
++jinja2==3.1.6
++jiter==0.19.0
++jmespath==1.1.0
++jsonschema==4.26.0
++jsonschema-specifications==2025.9.1
++linkify-it-py==2.2.0
++litellm==1.111.0
++markdown-it-py==4.3.0
++markupsafe==3.0.4
++mcp==2.3.0
++mcp-types==2.3.0
++mdit-py-plugins==0.7.0
++mdurl==0.1.2
++mini-swe-agent==2.4.6
++multidict==7.2.1
++multiprocess==0.70.19
++numpy==2.5.5
++openai==3.60.0
++opentelemetry-api==1.45.2
++orjson==3.13.0
++packaging==26.4
++pandas==3.1.1
++platformdirs==4.14.9
++prompt_toolkit==3.0.53
++propcache==0.5.4
++pyarrow==26.0.1
++pycparser==3.12
++pydantic==2.14.4
++pydantic-settings==2.16.3
++pydantic_core==2.50.5
++pygments==2.21.0
++pyjwt==2.15.1
++python-dateutil==2.9.0.post0
++python-dotenv==1.2.4
++python-multipart==0.0.34
++pyyaml==6.0.4
++referencing==0.37.0
++regex==2026.11.25
++requests==2.34.2
++rich==15.0.0
++rpds-py==2026.9.1
++s3transfer==0.19.3
++shellingham==1.5.4
++six==1.17.0
++sniffio==1.3.1
++sse-starlette==3.7.1
++starlette==1.10.0
++tenacity==9.2.1
++textual==8.2.8
++tiktoken==0.14.0
++tokenizers==0.23.3
++tqdm==4.70.1
++truststore==0.10.5
++typer==0.29.3
++typing-inspection==0.4.5
++typing_extensions==4.16.0
++urllib3==2.8.0
++uvicorn==0.55.0
++wcwidth==0.9.5
++xxhash==4.1.0
++yarl==1.25.1
++zipp==4.1.2
+diff --git a/docker/parity/agent_phase_hook.sh b/docker/parity/agent_phase_hook.sh
+new file mode 100755
+index 0000000..7b398a2
+--- /dev/null
++++ b/docker/parity/agent_phase_hook.sh
+@@ -0,0 +1,76 @@
++#!/bin/sh
++# Usage: agent_phase_hook.sh restrict|open <container name>
++#
++# restrict: the container can only open TCP 443 to the addresses of the hosts
++#           in $GGB_ALLOWED_HOSTS (space separated, the model endpoint first),
++#           as the Harbor task sandboxes can during the agent phase. The names
++#           are pinned in the container's /etc/hosts because DNS is not
++#           reachable any more, and the result is checked from inside the
++#           container.
++# open:     lifts the limit again.
++#
++# Runs as root on the Docker host; uses the DOCKER-USER chain of iptables.
++set -eu
++mode=$1
++name=$2
++hosts=${GGB_ALLOWED_HOSTS:?set GGB_ALLOWED_HOSTS to the allowed host names, the model endpoint first}
++model_host=${hosts%% *}
++chain="GGB-$(printf '%s' "$name" | cksum | cut -d' ' -f1)"
++ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$name")
++[ -n "$ip" ] || { echo "no address for container $name" >&2; exit 1; }
++
++lift() {
++    while iptables -D DOCKER-USER -s "$ip" -j "$chain" 2>/dev/null; do :; done
++    while iptables -D INPUT -s "$ip" -j REJECT 2>/dev/null; do :; done
++    iptables -F "$chain" 2>/dev/null || true
++    iptables -X "$chain" 2>/dev/null || true
++    docker exec "$name" sh -c "grep -v ' # agent phase\$' /etc/hosts > /tmp/.hosts; cat /tmp/.hosts > /etc/hosts; rm -f /tmp/.hosts"
++}
++
++case "$mode" in
++restrict)
++    lift
++    iptables -N "$chain"
++    pinned=''
++    for host in $hosts; do
++        addresses=$(python3 -c "import socket,sys; print(' '.join(sorted({a[4][0] for a in socket.getaddrinfo(sys.argv[1], 443, socket.AF_INET)})))" "$host")
++        [ -n "$addresses" ] || { echo "cannot resolve $host" >&2; exit 1; }
++        for address in $addresses; do
++            iptables -A "$chain" -d "$address" -p tcp --dport 443 -j RETURN
++        done
++        pinned="$pinned${addresses%% *} $host # agent phase
++"
++    done
++    iptables -A "$chain" -j REJECT
++    iptables -I DOCKER-USER 1 -s "$ip" -j "$chain"
++    # The Docker host itself is not behind DOCKER-USER.
++    iptables -I INPUT 1 -s "$ip" -j REJECT
++    printf '%s' "$pinned" | docker exec -i "$name" sh -c 'cat >> /etc/hosts'
++    docker exec "$name" python3 -c "
++import socket, sys
++def reachable(target, port=443):
++    try:
++        socket.create_connection((target, port), timeout=8).close()
++        return True
++    except OSError:
++        return False
++problems = []
++if not reachable('$model_host'):
++    problems.append('the model endpoint is not reachable')
++for target in ('github.com', '140.82.112.3', '1.1.1.1'):
++    if reachable(target):
++        problems.append(target + ' is reachable')
++if problems:
++    sys.exit('agent phase network check failed: ' + '; '.join(problems))
++"
++    echo "restricted $name ($ip) to: $hosts"
++    ;;
++open)
++    lift
++    echo "opened $name ($ip)"
++    ;;
++*)
++    echo "usage: $0 restrict|open <container name>" >&2
++    exit 2
++    ;;
++esac
+diff --git a/docker/parity/collect_environment.py b/docker/parity/collect_environment.py
+new file mode 100644
+index 0000000..10f9b64
+--- /dev/null
++++ b/docker/parity/collect_environment.py
+@@ -0,0 +1,114 @@
++#!/usr/bin/env python3
++"""Capture a credential-free runtime manifest from inside a trial environment."""
++import argparse
++import hashlib
++import json
++import os
++import platform
++import shutil
++import socket
++import subprocess
++from pathlib import Path
++
++
++def run(*args):
++    try:
++        p = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
++                           text=True, timeout=10, check=False)
++        return {'exit': p.returncode, 'output': p.stdout.strip()}
++    except (OSError, subprocess.TimeoutExpired) as exc:
++        return {'exit': None, 'error': type(exc).__name__}
++
++
++def probe(host):
++    """Whether a name resolves and TCP 443 opens, as a command of the agent would find it."""
++    result = {'resolves': False, 'connects': False}
++    try:
++        socket.getaddrinfo(host, 443)
++        result['resolves'] = True
++    except OSError:
++        pass
++    try:
++        socket.create_connection((host, 443), timeout=8).close()
++        result['connects'] = True
++    except OSError:
++        pass
++    return result
++
++
++def collect(probe_hosts=()):
++    tools = ('python', 'python3', 'git', 'git-lfs', 'sh', 'bash', 'curl', 'rg', 'ps', 'patch', 'uv', 'gcc',
++             'make', 'mini-swe-agent', 'vim', 'nano', 'less', 'jq', 'wget')
++    manifest = {'schema': 1, 'platform': {'system': platform.system(), 'machine': platform.machine(),
++                                         'release': platform.release()},
++                'tools': {}, 'packages': {}, 'git_config': {}, 'limits': {}, 'environment': {}}
++    # Compare selected behavior-affecting values without persisting their
++    # contents. Proxy URLs and paths can contain credentials.
++    for name in ('GIT_LFS_SKIP_SMUDGE', 'PATH', 'HOME', 'LANG', 'LC_ALL', 'TZ', 'SHELL',
++                 'MSWEA_CONFIGURED', 'MSWEA_COST_TRACKING', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY'):
++        value = os.environ.get(name)
++        manifest['environment'][name] = hashlib.sha256(value.encode()).hexdigest() if value is not None else None
++    for tool in tools:
++        path = shutil.which(tool)
++        manifest['tools'][tool] = {'path': path, 'version': run(tool, '--version') if path else None}
++    # Harbor installs the agent in uv's isolated tool environment, not the
++    # interpreter executing this collector. Read its interpreter explicitly.
++    agent = shutil.which('mini-swe-agent')
++    if not agent:
++        candidate = Path.home() / '.local' / 'bin' / 'mini-swe-agent'
++        agent = str(candidate) if candidate.is_file() else None
++    tool_python = Path(agent).resolve().parent / 'python' if agent else None
++    manifest['agent_toolchain'] = None
++    if tool_python and tool_python.is_file():
++        code = ("import importlib.metadata as m,json,sys; "
++                "print(json.dumps({'python':sys.version.split()[0],"
++                "'packages':{d.metadata.get('Name').lower():d.version for d in m.distributions() "
++                "if d.metadata.get('Name')}}))")
++        result = run(str(tool_python), '-c', code)
++        if result.get('exit') == 0:
++            try:
++                manifest['agent_toolchain'] = json.loads(result['output'])
++            except (ValueError, KeyError):
++                pass
++    packages = (manifest['agent_toolchain'] or {}).get('packages', {})
++    for package in ('mini-swe-agent', 'litellm'):
++        manifest['packages'][package] = packages.get(package)
++    # Allowlist only: arbitrary Git config can contain access tokens.
++    for name in ('core.abbrev', 'core.autocrlf', 'core.eol', 'core.filemode', 'core.symlinks',
++                 'filter.lfs.clean', 'filter.lfs.smudge', 'filter.lfs.process', 'filter.lfs.required',
++                 'merge.renormalize', 'merge.conflictstyle'):
++        value = run('git', 'config', '--show-origin', '--get-all', name)
++        # Filter commands are arbitrary and can include credentials. Retain a
++        # fingerprint for comparison, never the configured value itself.
++        output = value.pop('output', None)
++        value['sha256'] = hashlib.sha256(output.encode()).hexdigest() if output is not None else None
++        manifest['git_config'][name] = value
++    for name in ('cpu.max', 'memory.max', 'pids.max'):
++        p = Path('/sys/fs/cgroup') / name
++        manifest['limits'][name] = p.read_text().strip() if p.is_file() else None
++    manifest['limits']['cpu_count'] = os.cpu_count()
++    manifest['limits']['root_filesystem'] = run('df', '-Pk', '/')
++    # Names only: values can be credentials.
++    manifest['environment_names'] = sorted(os.environ)
++    manifest['process'] = {'uid': os.getuid(), 'cwd_name': Path.cwd().name, 'umask': oct(os.umask(0o022)),
++                           'shell': run('sh', '-c', 'readlink /proc/$$/exe')}
++    os_release = Path('/etc/os-release')
++    manifest['os_release'] = os_release.read_text() if os_release.is_file() else None
++    packages = run('dpkg-query', '-W', '-f', '${Package} ${Version}\n')
++    manifest['system_packages'] = (dict(line.split(' ', 1) for line in packages['output'].splitlines() if ' ' in line)
++                                   if packages.get('exit') == 0 else None)
++    manifest['network'] = {host: probe(host) for host in probe_hosts}
++    return manifest
++
++
++def main():
++    parser = argparse.ArgumentParser()
++    parser.add_argument('--output', type=Path, required=True)
++    parser.add_argument('--probe-host', action='append', default=[],
++                        help='record whether this host resolves and accepts TCP 443; repeat as needed')
++    args = parser.parse_args()
++    args.output.write_text(json.dumps(collect(args.probe_host), indent=2) + '\n')
++
++
++if __name__ == '__main__':
++    main()
+diff --git a/docker/parity/collect_task_state.py b/docker/parity/collect_task_state.py
+new file mode 100644
+index 0000000..f00a71c
+--- /dev/null
++++ b/docker/parity/collect_task_state.py
+@@ -0,0 +1,92 @@
++#!/usr/bin/env python3
++"""Capture agent-visible Git state without modifying the repository.
++
++Run inside each actual trial environment immediately before starting the agent.
++Outputs may contain source code and instructions; handle them as trial artifacts.
++"""
++import argparse
++import hashlib
++import json
++import os
++import stat
++import subprocess
++from pathlib import Path
++
++
++def capture(repo, *args):
++    proc = subprocess.run(['git', '-C', str(repo), *args], stdout=subprocess.PIPE,
++                          stderr=subprocess.PIPE, check=False)
++    return {'exit': proc.returncode, 'stdout': proc.stdout.decode('utf-8', 'surrogateescape'),
++            'stderr': proc.stderr.decode('utf-8', 'surrogateescape')}
++
++
++def collect(repo, attachments):
++    commands = {
++        'head': ['rev-parse', 'HEAD'], 'tree': ['rev-parse', 'HEAD^{tree}'],
++        'branch': ['symbolic-ref', '-q', 'HEAD'], 'merge_head': ['rev-parse', '-q', '--verify', 'MERGE_HEAD'],
++        'status': ['status', '--porcelain=v2', '-z'], 'diff': ['diff', '--binary', '--no-ext-diff'],
++        'cached_diff': ['diff', '--cached', '--binary', '--no-ext-diff'],
++        'index': ['ls-files', '--stage', '-z'], 'eol': ['ls-files', '--eol', '-z'],
++        'history': ['log', '--all', '--format=%H %P %T'],
++        'refs': ['for-each-ref', '--format=%(refname) %(objectname)'],
++    }
++    result = {'schema': 1, 'git': {k: capture(repo, *v) for k, v in commands.items()},
++              'files': {}, 'attachments': {}}
++    for root, dirs, names in os.walk(repo, followlinks=False):
++        dirs[:] = sorted(d for d in dirs if not (Path(root) == repo and d == '.git'))
++        for name in sorted(dirs + names):
++            path = Path(root) / name
++            rel = path.relative_to(repo).as_posix()
++            mode = path.lstat().st_mode
++            item = {'mode': stat.S_IMODE(mode)}
++            if stat.S_ISLNK(mode):
++                item.update(type='symlink', target=os.readlink(path))
++            elif stat.S_ISREG(mode):
++                digest = hashlib.sha256()
++                with path.open('rb') as stream:
++                    for chunk in iter(lambda: stream.read(1024 * 1024), b''):
++                        digest.update(chunk)
++                item.update(type='file', sha256=digest.hexdigest())
++            elif stat.S_ISDIR(mode):
++                continue
++            else:
++                item.update(type='special')
++            result['files'][rel] = item
++    for name, path in attachments:
++        p = Path(path)
++        result['attachments'][name] = p.read_text(encoding='utf-8', errors='surrogateescape') if p.is_file() else None
++    # The chunk patches are untracked and their contents drive agent decisions.
++    for name in ('file_changes.patch', 'all_changes.patch'):
++        p = repo / name
++        result['attachments']['repo:' + name] = p.read_text(encoding='utf-8', errors='surrogateescape') if p.is_file() else None
++    # Relevant per-path attributes and rebase control files are collected explicitly.
++    result['git']['attributes'] = _attributes(repo, result['files'])
++    gitdir = capture(repo, 'rev-parse', '--absolute-git-dir')
++    if gitdir['exit'] == 0:
++        directory = Path(gitdir['stdout'].strip())
++        for name in ('rebase-merge/git-rebase-todo', 'rebase-apply/next', 'MERGE_MSG'):
++            p = directory / name
++            result['attachments']['git:' + name] = p.read_text(encoding='utf-8', errors='surrogateescape') if p.is_file() else None
++    return result
++
++
++def _attributes(repo, files):
++    proc = subprocess.run(['git', '-C', str(repo), 'check-attr', '--all', '--stdin', '-z'],
++                          input=b''.join(os.fsencode(name) + b'\0' for name in files),
++                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
++    return {'exit': proc.returncode, 'stdout': proc.stdout.decode('utf-8', 'surrogateescape'),
++            'stderr': proc.stderr.decode('utf-8', 'surrogateescape')}
++
++
++def main():
++    parser = argparse.ArgumentParser()
++    parser.add_argument('repo', type=Path)
++    parser.add_argument('--attachment', action='append', nargs=2, default=[], metavar=('NAME', 'PATH'),
++                        help='include instructions, patch files, etc.; repeat as needed')
++    parser.add_argument('--output', type=Path, required=True)
++    args = parser.parse_args()
++    args.output.write_text(json.dumps(collect(args.repo.resolve(), args.attachment), indent=2, ensure_ascii=True) + '\n')
++
++
++if __name__ == '__main__':
++    main()
+diff --git a/docker/parity/install_agent.sh b/docker/parity/install_agent.sh
+new file mode 100755
+index 0000000..6ad9d11
+--- /dev/null
++++ b/docker/parity/install_agent.sh
+@@ -0,0 +1,50 @@
++#!/bin/bash
++# Installs mini-swe-agent the way Harbor 0.27.0 does in a task sandbox
++# (harbor/agents/installed/mini_swe_agent.py: system packages, uv, a uv-managed
++# Python, the agent as a uv tool), with every distribution pinned to the file
++# given as the first argument. The same pins are used on the Harbor side.
++set -euo pipefail
++constraints=$1
++export DEBIAN_FRONTEND=noninteractive
++
++missing=()
++command -v curl >/dev/null 2>&1 || missing+=(curl)
++command -v bash >/dev/null 2>&1 || missing+=(bash)
++if ! command -v gcc >/dev/null 2>&1 || ! command -v make >/dev/null 2>&1; then
++    missing+=(build-essential)
++fi
++command -v git >/dev/null 2>&1 || missing+=(git)
++if ((${#missing[@]})); then
++    apt-get update && apt-get install -y "${missing[@]}"
++fi
++
++if ! command -v uv >/dev/null 2>&1; then
++    curl -LsSf https://astral.sh/uv/install.sh | sh
++fi
++if ! grep -q 'export PATH="$HOME/.local/bin:$PATH"' "$HOME/.bashrc" 2>/dev/null; then
++    echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.bashrc"
++fi
++if [ -f "$HOME/.local/bin/env" ]; then source "$HOME/.local/bin/env"; fi
++export PATH="$HOME/.local/bin:$PATH"
++
++uv python install 3.12.16
++uv tool install --force --python 3.12.16 --constraints "$constraints" \
++    'mini-swe-agent==2.4.6' --with 'litellm[mcp]==1.111.0' --with orjson --with fastapi
++mini-swe-agent --help >/dev/null
++
++"$(uv tool dir)/mini-swe-agent/bin/python" - "$constraints" <<'PY'
++import importlib.metadata as metadata
++import sys
++from pathlib import Path
++
++expected = dict(line.split('==', 1) for line in Path(sys.argv[1]).read_text().splitlines() if line)
++actual = {dist.metadata.get('Name').lower(): dist.version for dist in metadata.distributions()
++          if dist.metadata.get('Name')}
++if sys.version.split()[0] != '3.12.16' or actual != expected:
++    missing = sorted(expected.keys() - actual.keys())
++    extra = sorted(actual.keys() - expected.keys())
++    changed = {n: (expected[n], actual[n]) for n in expected.keys() & actual.keys() if expected[n] != actual[n]}
++    raise SystemExit(f'agent toolchain differs from the pins: python {sys.version.split()[0]}, '
++                     f'missing {missing}, extra {extra}, changed {changed}')
++print(f'verified Python 3.12.16 and {len(actual)} pinned distributions')
++PY

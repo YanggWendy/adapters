@@ -7,7 +7,7 @@
     "adapted_benchmark_size": 178,
     "parity_benchmark_size": 178,
     "number_of_runs": 3,
-    "notes": "GitGoodBench Lite as adapted: 60 merge, 59 interactive rebase and 59 iterative committing tasks. The released baseline agent cannot be run, so the original side is a reference harness (original_parity_repo) with the original setup and scoring. Agent and judge are requested as deepseek-v4.1-flash; the served id is recorded for every agent run and, for the judge, only in 16 failed requests, which name the same id. Runs were repeated by the same rules on both sides (-superseded result files). Details: parity/README.md. Artifacts: https://huggingface.co/datasets/yanggwendy/gitgoodbench-parity, until the shared parity repository accepts uploads again.",
+    "notes": "GitGoodBench Lite as adapted: 60 merge, 59 interactive rebase and 59 iterative committing tasks. The released baseline agent cannot be run, so the original side is a reference harness (original_parity_repo) with the original setup and scoring. Agent and judge are requested as deepseek-v4.1-flash; the served id is recorded for every agent run and, for the judge, only in 16 failed requests, which name the same id. Runs were repeated by the same rules on both sides; the replaced records are kept with the artifacts. Details: parity/README.md. Artifacts: https://huggingface.co/datasets/yanggwendy/gitgoodbench-parity, until the shared parity repository accepts uploads again.",
     "original_parity_repo": "https://github.com/YanggWendy/git-good-bench/tree/7ea93150b242e20f87f2ce88cc557a6e0fa2ed5c",
     "adapter_pr": [
       "https://github.com/harbor-framework/adapters/pull/78",
@@ -82,6 +82,93 @@
           42.37,
           47.46,
           37.29
+        ]
+      }
+    ]
+  },
+  {
+    "adapter_name": "gitgoodbench",
+    "agent": "mini-swe-agent@2.4.6",
+    "model": "deepseek-v4-1-flash-261017",
+    "date": "2026-12-01",
+    "adapted_benchmark_size": 1343,
+    "parity_benchmark_size": 120,
+    "number_of_runs": 3,
+    "notes": "Second experiment, asked for in the review: 120 tasks of GitGoodBench Full from samples labelled hard, 40 per scenario, drawn with a fixed seed. Full is generated with --split full (1,343 tasks) and is not part of the proposed dataset. Same agent, model and judge as the entry of 2026-11-28. The original side is the reference harness (original_parity_repo) with parity/reference-harness-parity-environment.patch, which runs the agent in the image, limits and network policy of the Harbor tasks. Four Harbor runs were graded again after a verifier fix and three changed from 0 to 1; with the verdicts of the runs the Harbor rates are 58.33 for interactive rebase and 40.83 overall. Runs were repeated by the same rules on both sides; the replaced records are kept with the artifacts. Details: parity/full-hard-experiment.md.",
+    "original_parity_repo": "https://github.com/YanggWendy/git-good-bench/tree/7cc0a5edb674c12eba983d267986ba6240fdf48f",
+    "adapter_pr": [
+      "https://github.com/harbor-framework/adapters/pull/78",
+      "https://github.com/harbor-framework/harbor/pull/3327"
+    ],
+    "dataset_pr": [
+      "https://github.com/harbor-framework/harbor-datasets/pull/277"
+    ],
+    "parity_pr": [
+      "https://huggingface.co/datasets/harborframework/parity-experiments/discussions/281"
+    ],
+    "metrics": [
+      {
+        "benchmark_name": "GitGoodBench Full, 120 hard tasks",
+        "metric": "Solve rate (%)",
+        "original": "41.94 ± 1.0015",
+        "harbor": "41.67 ± 0.8333",
+        "original_runs": [
+          42.5,
+          43.33,
+          40.0
+        ],
+        "harbor_runs": [
+          42.5,
+          42.5,
+          40.0
+        ]
+      },
+      {
+        "benchmark_name": "GitGoodBench Full, 120 hard tasks (merge)",
+        "metric": "Solve rate (%)",
+        "original": "15.83 ± 0.8333",
+        "harbor": "18.33 ± 0.8333",
+        "original_runs": [
+          17.5,
+          15.0,
+          15.0
+        ],
+        "harbor_runs": [
+          17.5,
+          17.5,
+          20.0
+        ]
+      },
+      {
+        "benchmark_name": "GitGoodBench Full, 120 hard tasks (interactive rebase)",
+        "metric": "Solve rate (%)",
+        "original": "64.17 ± 1.6667",
+        "harbor": "60.83 ± 1.6667",
+        "original_runs": [
+          67.5,
+          62.5,
+          62.5
+        ],
+        "harbor_runs": [
+          62.5,
+          62.5,
+          57.5
+        ]
+      },
+      {
+        "benchmark_name": "GitGoodBench Full, 120 hard tasks (iterative committing)",
+        "metric": "Solve rate (%)",
+        "original": "45.83 ± 3.3333",
+        "harbor": "45.83 ± 1.6667",
+        "original_runs": [
+          42.5,
+          52.5,
+          42.5
+        ],
+        "harbor_runs": [
+          47.5,
+          47.5,
+          42.5
         ]
       }
     ]

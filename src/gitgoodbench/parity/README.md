@@ -1,6 +1,6 @@
 # GitGoodBench parity
 
-The same CLI agent, model and endpoint ran on the original GitGoodBench harness and on the Harbor adapter, 3 runs each over the 178 tasks of GitGoodBench Lite: 60 merge conflict resolutions, 59 interactive rebases and 59 iterative committing tasks. The [adapter README](../README.md#comparison-with-original-benchmark-parity) has the summary table and the reproduction commands; this file has the details. An earlier experiment on the merge tasks only is in [earlier-merge-experiment.md](earlier-merge-experiment.md).
+The same CLI agent, model and endpoint ran on the original GitGoodBench harness and on the Harbor adapter, 3 runs each over the 178 tasks of GitGoodBench Lite: 60 merge conflict resolutions, 59 interactive rebases and 59 iterative committing tasks. The [adapter README](../README.md#comparison-with-original-benchmark-parity) has the summary table; this file has the commands of both sides and the details. A second experiment on 120 hard tasks of GitGoodBench Full, with the original side moved to the environment of the Harbor tasks, is in [full-hard-experiment.md](full-hard-experiment.md). An earlier experiment on the merge tasks only is in [earlier-merge-experiment.md](earlier-merge-experiment.md).
 
 ## Original side: a reference harness
 
@@ -29,9 +29,49 @@ Six Lite merge samples have a scenario commit that no branch reaches any more (`
 * **Request to the judge**: system and user prompts of the Evaluator, temperature 0 and its response schema, the settings the released code passes to its client.
 * **Limits, platform, metric**: 30 minute agent limit; Harbor 0.27.0 on Daytona (`uvx --from 'harbor[daytona]==0.27.0' harbor`); solve rate as mean over 3 runs ± sample SEM.
 
-## Running both sides
+## Reproduction
 
-The commands are in the adapter README under [Reproduction](../README.md#reproduction).
+```bash
+export OPENAI_API_KEY="your_api_key"
+export OPENAI_BASE_URL="your_openai_compatible_endpoint"
+export JUDGE_MODEL=deepseek-v4.1-flash
+
+# Harbor side, from the root of the adapters repository: generate the 178 tasks,
+# then 3 attempts on Daytona with Harbor 0.27.0
+cd src/gitgoodbench && uv run gitgoodbench && cd ../..
+uvx --from 'harbor[daytona]==0.27.0' harbor run -c src/gitgoodbench/parity/run_gitgoodbench_parity.yaml
+
+# Original side, in another directory: reference harness at the revision of the runs
+git clone https://github.com/YanggWendy/git-good-bench.git && cd git-good-bench
+git checkout 7ea93150b242e20f87f2ce88cc557a6e0fa2ed5c
+docker build -f docker/cli-agent.Dockerfile --build-arg BASE_IMAGE=ubuntu:24.04 -t gitgoodbench-cli-agent .
+pip install docker datasets "mini-swe-agent==2.4.6" "litellm==1.111.0"
+
+# The 119 converted Lite samples: all but the excluded one
+python - <<'EOF' > lite-sample-ids.txt
+from datasets import load_dataset
+ids = load_dataset("JetBrains/git_good_bench-lite", split="train",
+                   revision="086d113d9e584ad0dde7cd08a693b17546800f2d")["id"]
+print("\n".join(sorted(i for i in ids if i != "coil_kt_coil_file_commit_chain_0003")))
+EOF
+
+python -m src.agent_client.run_cli_agent_benchmark --agent mini-swe-agent \
+    --model openai/deepseek-v4.1-flash --image gitgoodbench-cli-agent \
+    --scenario-types merge chunk rebase --sample-ids $(cat lite-sample-ids.txt) \
+    --hide-ground-truth --runs 3 --run-name mswea-deepseek-v4.1-flash-lite
+python -m src.agent_client.summarize_cli_agent_results results/mswea-deepseek-v4.1-flash-lite/results.jsonl
+```
+
+These commands are the configuration of the reported runs, with two exceptions: the Harbor tasks of the runs were generated at adapter commit `e3938d7`, whose verifier gives the same verdicts as the current one ([Oracle and revisions](#oracle-and-revisions)), and `extra_allowed_hosts` in the parity job file names the endpoint host of the runs, to be replaced with yours.
+
+For a new parity run, change four things:
+
+* Build the harness image on its default base (omit `--build-arg`), which has Python like the Harbor image.
+* Use the head of the `harbor-parity` branch, which records the model id that served the judge.
+* Use a model that can be requested by a dated id, for the agent and the judge.
+* Follow the order of the adapter guide: a check on 5 to 10 tasks, one full run, then three.
+
+How the two sides were run:
 
 * Harbor side: [`run_gitgoodbench_parity.yaml`](run_gitgoodbench_parity.yaml) pins the mini-swe-agent version, allows the endpoint's host during the agent phase and runs 3 attempts on Daytona. litellm is installed without a version there; the runs got 1.111.0, the version pinned on the original side.
 * Original side: `--shard k/n` runs disjoint subsets in parallel, `--agent oracle` commits the reference solution and `--agent nop` does nothing. The image defaults to `python:3.10-slim`, the base of the original harness container. The parity runs built it on `ubuntu:24.04` (`--build-arg BASE_IMAGE`), because Docker Hub could not be reached from the host. That base has Git 2.43 and no Python, so the default base is the one to use for a new run.
@@ -48,8 +88,8 @@ The commands are in the adapter README under [Reproduction](../README.md#reprodu
 * **Container reuse.** Harbor gives every trial a fresh sandbox. The harness, like the original, reuses one container per process and kills leftover processes after each run.
 * **Git version and architecture.** Original side: Git 2.43 on `ubuntu:24.04`, arm64. Harbor side: Git 2.39 on `python:3.12-slim-bookworm`, x86_64. Both use the `ort` merge strategy.
 * **Filesystem of the clone.** The original harness bind-mounts the clone from the host, which was macOS. The runs used a case-sensitive volume, because a case-insensitive one changes checkouts of repositories whose paths differ only by case. The Harbor repository is on the container's own Linux filesystem.
-* **Python in the container.** The Harbor image has Python. The original-side container of these runs, built on `ubuntu:24.04`, has none; the default base of the harness has it. Agents try Python to edit files on both sides. `python: not found` appears in 175 of the 180 merge runs, 56 of the 177 interactive rebase runs and 128 of the 177 iterative committing runs of the original side, and in no Harbor run. Those agents went on with shell tools.
-* **Rebase on the bind mount.** In 111 of the 177 interactive rebase runs of the original side a step of the rebase stopped with `Your local changes to the following files would be overwritten by merge`. No Harbor run shows the message. The cause was not tracked down; the bind mount is the likely place to look. 54 of those 111 runs are solved, and 42 of the other 66.
+* **Python in the container.** The Harbor image has Python. The original-side container of these runs, built on `ubuntu:24.04`, has none; the default base of the harness has it. Agents try Python to edit files on both sides. `python: not found` appears in 175 of the 180 merge runs, 56 of the 177 interactive rebase runs and 128 of the 177 iterative committing runs of the original side, and in no Harbor run. Those agents went on with shell tools. In the [experiment on hard Full tasks](full-hard-experiment.md) both sides have Python and the message appears in no run.
+* **Rebase on the bind mount.** In 111 of the 177 interactive rebase runs of the original side a step of the rebase stopped with `Your local changes to the following files would be overwritten by merge`. No Harbor run shows the message. The cause was not tracked down; the bind mount is the likely place to look. 54 of those 111 runs are solved, and 42 of the other 66. In the experiment on hard Full tasks the original side works on a Linux filesystem with the Git version of the Harbor image, and the message appears in none of its 120 interactive rebase runs.
 * **Excluded sample.** `coil_kt_coil_file_commit_chain_0003` cannot be set up by the original harness and has no Harbor tasks; the adapter README has the reason. The original-side runs left it out with `--sample-ids`, which listed the other 119 samples.
 
 Check of the shared setup: for each converted `file_commit_chain` sample, 59 in Lite and 449 in Full, the setup commands of the original harness were run with Git 2.39 on the commits the Harbor image holds. The patch files they write are byte for byte the ones the task ships, and the commits of the paused rebase are the `<COMMIT-i>` blocks of the instruction. `judge.py` is the same file on both sides.
@@ -60,19 +100,25 @@ With `--oracle-mode` (harness) or `ORACLE_MODE=true` (Harbor) a history of exact
 
 Revision each experiment ran on (adapter commits of the adapter PR, harness commits of the `harbor-parity` branch, dates in UTC):
 
-| Experiment | Date | Revision | Outcome | File in `results/` |
-|------------|------|----------|---------|--------------------|
-| Oracle, Harbor, Lite | 2026-11-29 | adapter `6c98599`, the current verifier | 178/178 | `oracle-harbor-daytona.json` |
-| Oracle, Harbor, Full | 2026-11-24 | adapter `e3938d7` | 1,343/1,343, one task in a second job | `oracle-harbor-daytona-full.json`, `-full-rerun.json` |
-| Oracle, original side, merge | 2026-10-19 | harness `323a7f8` | 60/60 | `oracle-original-side.jsonl` |
-| Oracle, original side, other two | 2026-11-24 | harness `6c6b90f`, `--oracle-mode` | 59/59 and 59/59 | `oracle-original-side-file-commit-chain.jsonl` |
-| Negative controls, Harbor, one merge task | 2026-11-22 | adapter `6b067df` | 0 in all 10 | `verifier-controls-harbor-daytona.json` |
-| Parity, Harbor | 2026-11-25 to 2026-11-28 | adapter `e3938d7` | below | `mswea-deepseek-v4.1-flash-lite-*` |
-| Parity, original side | 2026-11-25 to 2026-11-28 | harness `6c6b90f`, then `7ea9315` | below | `mswea-deepseek-v4.1-flash-lite-*` |
+| Experiment | Date | Revision | Outcome | File |
+|------------|------|----------|---------|------|
+| Oracle, Harbor, Lite | 2026-11-29 | adapter `6c98599` | 178/178 | `results/oracle-harbor-daytona.json` |
+| Oracle, Harbor, Full | 2026-11-24 | adapter `e3938d7` | 1,343/1,343, one task in a second job | `oracle/harbor_full/` |
+| Oracle, original side, merge | 2026-10-19 | harness `323a7f8` | 60/60 | `oracle/original/results.jsonl` |
+| Oracle, original side, other two | 2026-11-24 | harness `6c6b90f`, `--oracle-mode` | 59/59 and 59/59 | `oracle/original/results-file-commit-chain.jsonl` |
+| Negative controls, Harbor, one merge task | 2026-11-22 | adapter `6b067df` | 0 in all 10 | `results_collection/verifier-controls-harbor-daytona.json` |
+| Parity, Harbor | 2026-11-25 to 2026-11-28 | adapter `e3938d7` | below | `results/mswea-deepseek-v4.1-flash-lite-harbor-daytona.jsonl` |
+| Parity, original side | 2026-11-25 to 2026-11-28 | harness `6c6b90f`, then `7ea9315` | below | `results/mswea-deepseek-v4.1-flash-lite-original-side.jsonl` |
+| Parity on hard Full tasks, Harbor | 2026-12-01 | adapter `fdf440d`, verifier as at `6c98599`; four runs graded again with the verifier fix | [full-hard-experiment.md](full-hard-experiment.md#result) | `results/mswea-deepseek-v4.1-flash-full-hard-harbor-daytona.jsonl` |
+| Parity on hard Full tasks, original side | 2026-12-01 | harness `7cc0a5e` with `reference-harness-parity-environment.patch` | same | `results/mswea-deepseek-v4.1-flash-full-hard-original-side.jsonl` |
 
-The merge verifier did not change between `6b067df` and `6c98599`, and the verifier of the other two scenarios did not change between `e3938d7` and `6c98599`. Commit `6c98599` makes four states of `.git` that ended without a verdict score 0 and records the judge's model id. To check that it changes no result, the saved repositories were graded again with it (`results/verifier-regrade.json`): all 534 Harbor parity trials, 6 replaced judge-scored trials and all 1,343 Full oracle trials get the same verdict. The judge-scored ones were graded in the verifier's base image, the parity trials with their recorded judge answers; the merge ones on a host with Git 2.50. The Full oracle was therefore not run again.
+Paths that start with `results/` are in this folder. All other file paths in this document are in the artifact repository, see [Files](#files).
 
-`oracle-original-side-file-commit-chain.jsonl` also holds the excluded sample, whose rebase ends with the setup error `cannot rebase: You have unstaged changes`. A no-op agent scores 0 on the harness's smoke samples.
+The merge verifier did not change between `6b067df` and `6c98599`, and the verifier of the other two scenarios did not change between `e3938d7` and `6c98599`. Commit `6c98599` makes four states of `.git` that ended without a verdict score 0 and records the judge's model id. To check that it changes no result, the saved repositories were graded again with it (`results_collection/verifier-regrade.json`): all 534 Harbor parity trials, 6 replaced judge-scored trials and all 1,343 Full oracle trials get the same verdict. The judge-scored ones were graded in the verifier's base image, the parity trials with their recorded judge answers; the merge ones on a host with Git 2.50. The Full oracle was therefore not run again.
+
+The verifier of the two judge-scored scenarios changed once more after these runs. When the agent's commits refer to objects of the project's earlier history, which the verifier does not have, it now fetches that history from GitHub; [full-hard-experiment.md](full-hard-experiment.md#verifier-fix) has the case that showed the defect. A history whose objects are all at hand is graded on the same path as before. The check that decides this was run on the saved repositories, without a model. All judge-scored trials of the two oracle runs pass it, 118 in Lite and 898 in Full. Of the 354 Lite parity trials of the two scenarios 353 pass it. The other one, a run of `mlflow-mlflow-file-commit-chain-0013-rebase` in which the agent amended the commit the scenario starts from, was graded again on Daytona and stays unsolved. The Lite results are unchanged.
+
+`oracle/original/results-file-commit-chain.jsonl` also holds the excluded sample, whose rebase ends with the setup error `cannot rebase: You have unstaged changes`. A no-op agent scores 0 on the harness's smoke samples.
 
 ## Parity result
 
@@ -101,7 +147,7 @@ The adapter guide asks for a check on 5 to 10 tasks, then one full run, then thr
 
 ### Runs that were repeated
 
-The same rules applied on both sides. The replaced records are in the two `-superseded.jsonl` files.
+The same rules applied on both sides. The replaced records are in `original_parity/superseded/superseded.jsonl` and `harbor_parity/superseded/superseded.jsonl`.
 
 | Reason | Original | Harbor |
 |--------|----------|--------|
@@ -116,7 +162,7 @@ The same rules applied on both sides. The replaced records are in the two `-supe
 
 ### How much the rerun rules matter
 
-Computed from the result files and the superseded records (`results/mswea-deepseek-v4.1-flash-lite-rerun-sensitivity.json`). For every task and run the first record in time that a rule counts is the result, so a replaced run and its replacement are never both counted.
+Computed from the result files and the superseded records (`results_collection/mswea-deepseek-v4.1-flash-lite-rerun-sensitivity.json`). For every task and run the first record in time that a rule counts is the result, so a replaced run and its replacement are never both counted.
 
 | Rule | Original | Harbor | Harbor − original | Outcomes that change |
 |------|----------|--------|-------------------|----------------------|
@@ -131,7 +177,7 @@ The run ranges of the two sides overlap under every rule, overall and in every s
 
 The scoring of the two judge-scored scenarios is the original one, and so are its limits: nothing checks that the agent committed all the changes, an empty history is judged like any other, and commit messages and diffs go into the judge's request as they are. Three checks made after the runs with the same judge settings follow; all their requests were served by `deepseek-v4-1-flash-261017`.
 
-Histories that should not be solved, built from the histories two Harbor trials of one sample saved (`results/judge-controls.json`, 28 requests):
+Histories that should not be solved, built from the histories two Harbor trials of one sample saved (`results_collection/judge-controls.json`, 28 requests):
 
 | History sent as the agent's | Requests | Solved |
 |-----------------------------|----------|--------|
@@ -142,17 +188,27 @@ Histories that should not be solved, built from the histories two Harbor trials 
 | An unsolved history again | 4 | 0 |
 | A solved history again | 4 | 1 |
 
-Repeatability (`results/judge-repeatability.json`): 48 histories saved by Harbor parity trials, 24 solved and 24 unsolved, were judged once more. 2 requests got no answer. Of the other 46, 43 got the same reward as in the run and 39 the same pair of verdicts: 22 of 23 solved ones were solved again, and 2 of 23 unsolved ones were solved this time. The judge does not always repeat a verdict at temperature 0, as the last table row also shows. Both sides are equally exposed to this.
+Repeatability (`results_collection/judge-repeatability.json`): 48 histories saved by Harbor parity trials, 24 solved and 24 unsolved, were judged once more. 2 requests got no answer. Of the other 46, 43 got the same reward as in the run and 39 the same pair of verdicts: 22 of 23 solved ones were solved again, and 2 of 23 unsolved ones were solved this time. The judge does not always repeat a verdict at temperature 0, as the last table row also shows. Both sides are equally exposed to this.
 
 Completeness: an incomplete history can be accepted, but none was in the Harbor parity runs of iterative committing. In all 174 runs with at least one commit the agent's commits hold all the provided changes (75 solved, 99 unsolved); the other 3 are the runs of the task with 0 hunks. Requiring complete changes would change the scoring of the benchmark, which is for its authors to decide.
 
 ### Lookup of the hidden commits
 
-The scan (`results/*-lite-*-leakage-scan.jsonl`) covers the 357 merge and iterative committing runs of each side, where the ground truth is hidden from the agent. It found no run on either side that used the id of a hidden commit in a command or had one in a command's output. The agent listed refs, the reflog or the remote in 193 runs on the original side and 206 on the Harbor side.
+The scan (`results_collection/*-leakage-scan.jsonl`) covers the 357 merge and iterative committing runs of each side, where the ground truth is hidden from the agent. It found no run on either side that used the id of a hidden commit in a command or had one in a command's output. The agent listed refs, the reflog or the remote in 193 runs on the original side and 206 on the Harbor side.
 
-## Files in `results/`
+## Files
 
-* Oracle, controls and regrade: the files named under [Oracle and revisions](#oracle-and-revisions).
-* Parity, prefix `mswea-deepseek-v4.1-flash-lite-`: `original-side.jsonl` and `harbor-daytona.jsonl` (one record per run), `harbor-daytona-job.json`, two `-superseded.jsonl` files (replaced runs with the reason, not part of the results), two `-leakage-scan.jsonl` files, `summary.json` and `rerun-sensitivity.json`.
-* Judge checks: `judge-controls.json` and `judge-repeatability.json`.
-* Earlier experiment: prefix `mswea-deepseek-v4.1-flash-aligned-`.
+`results/` in this folder holds the latest runs:
+
+* `mswea-deepseek-v4.1-flash-lite-original-side.jsonl` and `mswea-deepseek-v4.1-flash-lite-harbor-daytona.jsonl`: the parity runs, one record per run
+* `mswea-deepseek-v4.1-flash-lite-summary.json`: solved tasks per run and the rates of the table above
+* `oracle-harbor-daytona.json`: the Lite oracle job
+* `mswea-deepseek-v4.1-flash-full-hard-*`: the runs and the summary of the experiment on hard Full tasks
+
+Everything else is in the artifact repository, [yanggwendy/gitgoodbench-parity](https://huggingface.co/datasets/yanggwendy/gitgoodbench-parity/tree/b46d689593dae35063c74f301e263a0ed1a62851/adapters/gitgoodbench) at revision `b46d689`:
+
+* `original_parity/` and `harbor_parity/`: the trajectories of both sides, the final repository of every Harbor trial, and the replaced runs with the reason in `superseded/`. A Harbor trial can be graded again with `harbor trials regrade` after `unpack_harbor_trial.sh`; the README of the repository has the commands.
+* `oracle/`: the Lite and Full oracle jobs and the oracle runs of the original side
+* `results_collection/`: the lookup scans, the comparison of rerun rules, the verifier controls and regrade, and the judge checks
+* `earlier_merge_experiment/`: the files of the earlier experiment
+* `full_hard_parity/`: the files of the experiment on hard Full tasks
