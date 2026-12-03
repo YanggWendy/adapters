@@ -1,6 +1,6 @@
 # Parity run on hard Full tasks
 
-A second parity experiment, asked for in the review of the adapter PR: 120 tasks of GitGoodBench Full, all from samples the dataset labels `hard`, 3 runs per side. Agent, model, judge and limits are those of the [Lite experiment](README.md): mini-swe-agent 2.4.6 with litellm 1.111.0, `deepseek-v4.1-flash` for the agent and the judge, a 30 minute agent limit, Harbor 0.27.0 on Daytona. The tasks are not part of the proposed dataset.
+A second parity experiment, asked for in the review of the adapter PR: 120 tasks of GitGoodBench Full, all from samples the dataset labels `hard`, 3 runs per side. Agent, model, judge and limits are those of the [Lite experiment](README.md): mini-swe-agent 2.4.6 with litellm 1.111.0, `deepseek-v4.1-flash` for the agent and the judge, a 30 minute agent limit, Harbor 0.27.0 on Daytona. The tasks are part of `jetbrains/gitgoodbench`, the proposed Full dataset.
 
 ## Result
 

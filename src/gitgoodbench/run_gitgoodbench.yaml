@@ -26,5 +26,5 @@ agents:
 datasets:
   # Generate with: cd src/gitgoodbench && uv run gitgoodbench
   # (GitGoodBench Lite, 178 tasks). For the 1,343 tasks of the full dataset:
-  # uv run gitgoodbench --split full  ->  datasets/gitgoodbench-full
-  - path: datasets/gitgoodbench
+  # uv run gitgoodbench --split full  ->  datasets/gitgoodbench
+  - path: datasets/gitgoodbench-lite

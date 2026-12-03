@@ -12,7 +12,12 @@ GitGoodBench is a benchmark of Git tasks mined from open-source Python, Java and
 
 The judge compares the agent's history with the original developer's twice, with the positions swapped, and the task is solved only if it prefers the agent's history both times.\*
 
-The proposed dataset is GitGoodBench Lite, 178 tasks: the set the paper reports its baseline on, without one sample the original harness cannot set up. `--split full` generates the 1,343 tasks of the full dataset. They pass the oracle and are not part of the proposed dataset; 120 of them, from samples labelled hard, have a parity run.
+Both splits are proposed as datasets, named like the HuggingFace datasets `JetBrains/git_good_bench-lite` and `JetBrains/git_good_bench`:
+
+- `jetbrains/gitgoodbench-lite`: GitGoodBench Lite, 178 tasks, the set the paper reports its baseline on, without one sample the original harness cannot set up. Parity on all 178 tasks.
+- `jetbrains/gitgoodbench`: GitGoodBench Full, 1,343 tasks, without six samples listed in [Notes & Caveats](#notes--caveats). Parity on 120 tasks from samples labelled hard. Four of its instructions are longer than Harbor's mini-swe-agent agent can pass; see [Long instructions](#notes--caveats).
+
+Both pass the oracle. The two splits have no sample in common.
 
 Agents work in a shell instead of the original custom tools, the commits to be reproduced are not in the agent's container, and the merge verifier also requires both merge parents in the branch history. [Notes & Caveats](#notes--caveats) lists every difference from the original benchmark.
 
@@ -61,9 +66,9 @@ This works before the dataset is published. Start in the root of the adapters re
 
 ```bash
 cd src/gitgoodbench
-uv run gitgoodbench --task-ids spulec-freezegun-merge-0000    # Writes datasets/gitgoodbench/spulec-freezegun-merge-0000
+uv run gitgoodbench --task-ids spulec-freezegun-merge-0000    # Writes datasets/gitgoodbench-lite/spulec-freezegun-merge-0000
 cd ../..
-ORACLE_MODE=true harbor run -p datasets/gitgoodbench/spulec-freezegun-merge-0000    # Oracle, reward 1.0
+ORACLE_MODE=true harbor run -p datasets/gitgoodbench-lite/spulec-freezegun-merge-0000    # Oracle, reward 1.0
 ```
 
 The tasks limit the agent's network, which Docker Desktop for macOS cannot enforce. Add `-e daytona` there, or use OrbStack or a Linux host.
@@ -72,10 +77,13 @@ The tasks limit the agent's network, which Docker Desktop for macOS cannot enfor
 
 ```bash
 # Oracle
-ORACLE_MODE=true harbor run -d jetbrains/gitgoodbench
+ORACLE_MODE=true harbor run -d jetbrains/gitgoodbench-lite
 
 # Agent (OPENAI_API_KEY is for the LLM judge)
 export OPENAI_API_KEY="your_api_key"
+harbor run -d jetbrains/gitgoodbench-lite -a <agent-name> -m <model-name>
+
+# GitGoodBench Full
 harbor run -d jetbrains/gitgoodbench -a <agent-name> -m <model-name>
 
 # Single task
@@ -91,13 +99,13 @@ ORACLE_MODE=true harbor run -c src/gitgoodbench/run_gitgoodbench.yaml
 ### Using Local Dataset Path
 
 ```bash
-harbor run -p datasets/gitgoodbench -a <agent-name> -m <model-name>
+harbor run -p datasets/gitgoodbench-lite -a <agent-name> -m <model-name>
 ```
 
 ### Individual Trial
 
 ```bash
-harbor trial start -p datasets/gitgoodbench/spulec-freezegun-merge-0000 -a <agent-name> -m <model-name>
+harbor trial start -p datasets/gitgoodbench-lite/spulec-freezegun-merge-0000 -a <agent-name> -m <model-name>
 ```
 
 The agent can reach `api.anthropic.com` and `api.openai.com` only; add another provider with `--allow-agent-host <host>`. The verifier of the two judge-scored scenarios calls the judge through an OpenAI-compatible chat completions API and reads these variables from the environment of `harbor run`. Merge tasks need none.
@@ -114,13 +122,13 @@ The agent can reach `api.anthropic.com` and `api.openai.com` only; add another p
 ```bash
 cd src/gitgoodbench
 
-uv run gitgoodbench                                           # All 178 tasks into datasets/gitgoodbench
+uv run gitgoodbench                                           # All 178 tasks into datasets/gitgoodbench-lite
 uv run gitgoodbench --limit 10                                # A subset
 uv run gitgoodbench --task-ids spulec-freezegun-merge-0000    # Specific tasks
 uv run gitgoodbench --scenario-types merge                    # One scenario: merge, rebase or chunk
 ```
 
-Other flags: `--output-dir`, `--overwrite`, `--dataset-path` (a local export of the samples) and `--split full` (1,343 tasks, written to `datasets/gitgoodbench-full`).
+Other flags: `--output-dir`, `--overwrite`, `--dataset-path` (a local export of the samples) and `--split full` (1,343 tasks, written to `datasets/gitgoodbench`).
 
 ## Comparison with Original Benchmark (Parity)
 
@@ -139,7 +147,7 @@ The baseline agent of the paper cannot be run: its LLM client, agent loop and da
 
 Per-run solve rates: original 42.70, 46.07, 47.75; Harbor 42.70, 46.07, 43.82. The run ranges overlap overall and in every scenario, and 176 of the 178 tasks differ by at most one run.
 
-The second row is an experiment the review asked for: 120 tasks from samples of GitGoodBench Full labelled hard, 40 per scenario, with the same agent, model and judge. These tasks are not part of the proposed dataset. The original side ran in the image, limits and network policy of the Harbor tasks.
+The second row is an experiment the review asked for: 120 tasks from samples of GitGoodBench Full labelled hard, 40 per scenario, with the same agent, model and judge. These tasks are part of `jetbrains/gitgoodbench`. The original side ran in the image, limits and network policy of the Harbor tasks.
 
 | Scenario | Tasks | Original (mean ± SEM) | Harbor (mean ± SEM) |
 |----------|-------|-----------------------|---------------------|
@@ -166,8 +174,8 @@ On Daytona with Harbor 0.27.0 and `ORACLE_MODE=true`:
 
 | Split | Merge | Interactive rebase | Iterative committing | Total |
 |-------|-------|--------------------|----------------------|-------|
-| Lite, the proposed dataset | 60/60 | 59/59 | 59/59 | 178/178 (100%) |
-| Full, `--split full` | 445/445 | 449/449 | 449/449 | 1,343/1,343 (100%) |
+| Lite, `jetbrains/gitgoodbench-lite` | 60/60 | 59/59 | 59/59 | 178/178 (100%) |
+| Full, `jetbrains/gitgoodbench` | 445/445 | 449/449 | 449/449 | 1,343/1,343 (100%) |
 
 Both runs predate the last change to the verifier of the judge-scored tasks, which fetches the earlier history of a repository when the agent's commits refer to it. A history that does not need it is graded on the same path as before, and the saved repositories of all judge-scored oracle trials, 118 in Lite and 898 in Full, pass the check that decides this. The Full run also predates the change before that one; its saved repositories were graded again with that verifier and all got the same verdict. The original side passes as well: 60/60 merge samples and both scenarios of the 59 `file_commit_chain` samples.
 
@@ -206,7 +214,7 @@ The commands of the original side, the two points where they differ from the rep
   - `apache-sedona-merge-0000` (Full): the files the dataset lists as conflicted are not in conflict.
   - `microsoft-olive-merge-0000` (Full): the repository is no longer on GitHub.
 - **Dataset irregularities**: `micrometer-metrics-micrometer-merge-0054` and `mockito-mockito-merge-0002` have one conflict the dataset does not list, recorded in `task.toml` under `metadata.unlisted_conflict_files` (25 tasks in Full). `montrealcorpustools-montreal-forced-aligner-file-commit-chain-0000` has 0 hunks to commit, as in the original prompt; Full has two more such samples.
-- **Long instructions**: An interactive rebase instruction quotes every commit of the rebase, up to 88 KB in Lite. Four instructions in Full exceed 128 KB, more than one command line argument can hold on Linux: both tasks of `apache-groovy-file-commit-chain-0000` and the rebase tasks of `apache-iceberg-file-commit-chain-0003` and `mekanism-mekanism-file-commit-chain-0005`. Harbor's mini-swe-agent agent passes the instruction as one argument (`--task=<text>`), so the parity run on hard Full tasks, which has the two Groovy tasks, gave it to the agent in a config file ([`parity/full-hard/ggb_parity_agent.py`](parity/full-hard/ggb_parity_agent.py)).
+- **Long instructions**: An interactive rebase instruction quotes every commit of the rebase, up to 88 KB in Lite. Four instructions in Full exceed 128 KB, more than one command line argument can hold on Linux: both tasks of `apache-groovy-file-commit-chain-0000` and the rebase tasks of `apache-iceberg-file-commit-chain-0003` and `mekanism-mekanism-file-commit-chain-0005`. Harbor's mini-swe-agent agent passes the instruction as one argument (`--task=<text>`), so the parity run on hard Full tasks, which has the two Groovy tasks, gave it to the agent in a config file ([`parity/full-hard/ggb_parity_agent.py`](parity/full-hard/ggb_parity_agent.py)). `jetbrains/gitgoodbench` has these four tasks unchanged: with Harbor's mini-swe-agent agent they stop before the agent starts, unless the instruction is passed another way as in that experiment.
 - **Images**: Git 2.39 from Debian bookworm; other versions can cut conflict hunks differently. Builds fetch history from GitHub and can take several minutes and a few GB of disk; the tasks request 10 GB.
 - **Earlier experiment**: A first parity experiment covered the 60 merge tasks only. Its final repositories were not saved, so its runs cannot be graded again; see [`parity/earlier-merge-experiment.md`](parity/earlier-merge-experiment.md).
 

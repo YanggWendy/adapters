@@ -30,4 +30,4 @@ agents:
 datasets:
   # The 178 Lite tasks. Generate with:
   # cd src/gitgoodbench && uv run gitgoodbench
-  - path: datasets/gitgoodbench
+  - path: datasets/gitgoodbench-lite

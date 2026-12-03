@@ -10,8 +10,13 @@ from pathlib import Path
 
 from .adapter import HF_DATASETS, SCENARIO_TYPES, GitGoodBenchAdapter
 
-# Default output dir: <repo>/datasets/gitgoodbench
-DEFAULT_OUTPUT_DIR = Path(__file__).resolve().parents[4] / "datasets" / "gitgoodbench"
+# Default output dirs, named like the HuggingFace datasets JetBrains/git_good_bench-lite
+# and JetBrains/git_good_bench: <repo>/datasets/gitgoodbench-lite and <repo>/datasets/gitgoodbench
+DATASETS_DIR = Path(__file__).resolve().parents[4] / "datasets"
+DEFAULT_OUTPUT_DIRS = {
+    "lite": DATASETS_DIR / "gitgoodbench-lite",
+    "full": DATASETS_DIR / "gitgoodbench",
+}
 
 
 def non_negative_int(value: str) -> int:
@@ -29,7 +34,7 @@ def main() -> None:
         default=None,
         help=(
             "Directory to write generated tasks "
-            "(default: datasets/gitgoodbench, or datasets/gitgoodbench-full for --split full)"
+            "(default: datasets/gitgoodbench-lite, or datasets/gitgoodbench for --split full)"
         ),
     )
     parser.add_argument(
@@ -81,11 +86,7 @@ def main() -> None:
 
     output_dir = args.output_dir
     if output_dir is None:
-        output_dir = (
-            DEFAULT_OUTPUT_DIR
-            if args.split == "lite"
-            else DEFAULT_OUTPUT_DIR.with_name("gitgoodbench-full")
-        )
+        output_dir = DEFAULT_OUTPUT_DIRS[args.split]
 
     adapter = GitGoodBenchAdapter(
         output_dir,
