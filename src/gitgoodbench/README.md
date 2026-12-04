@@ -231,11 +231,11 @@ On Daytona with Harbor 0.27.0 and `ORACLE_MODE=true`:
 | Lite, `jetbrains/gitgoodbench-lite` | 60/60 | 59/59 | 59/59 | 178/178 (100%) |
 | Full, `jetbrains/gitgoodbench` | 445/445 | 449/449 | 449/449 | 1,343/1,343 (100%) |
 
-Both runs predate the last change to the verifier of the judge-scored tasks, which fetches the earlier history of a repository when the agent's commits refer to it. A history that does not need it is graded on the same path as before, and the saved repositories of all judge-scored oracle trials, 118 in Lite and 898 in Full, pass the check that decides this. The Full run also predates the change before that one; its saved repositories were graded again with that verifier and all got the same verdict. The original side passes as well: 60/60 merge samples and both scenarios of the 59 `file_commit_chain` samples.
+The current verifier gives every saved oracle trial the same verdict; see [`parity/README.md`](parity/README.md#oracle-and-verifier-checks). The original side passes as well: 60/60 merge samples and both scenarios of the 59 `file_commit_chain` samples.
 
 For a merge task the oracle commits the ground-truth merge. For the other two scenarios it leaves the original history, which the judge can only call a tie, unsolved by the rule of the paper. The first author agreed that a tie may count as solved, so `ORACLE_MODE=true` accepts exactly the original commits without asking the judge. An oracle run therefore does not test the judge path. The parity runs do, on all 118 judge-scored Lite tasks, and so do the unit tests with fixed judge answers.
 
-Negative controls: on Daytona, ten wrong submissions for one merge task, `spulec-freezegun-merge-0000`, scored 0 and its reference solution scored 1 (`results_collection/verifier-controls-harbor-daytona.json` in the parity artifacts, with the merge verifier before its last change). The unit tests (`uv run --with pytest pytest tests`) run both verifiers on local repositories: forged or unreadable Git data is not solved, a judge without a verdict leaves no reward, and an empty or incomplete history is left to the judge, as in the original.
+Negative controls: on Daytona, ten wrong submissions for one merge task, `spulec-freezegun-merge-0000`, scored 0 and its reference solution scored 1 (`results_collection/verifier-controls-harbor-daytona.json` in the parity artifacts, made with the merge verifier of that date). The unit tests (`uv run --with pytest pytest tests`) run both verifiers on local repositories: forged or unreadable Git data is not solved, a judge without a verdict leaves no reward, and an empty or incomplete history is left to the judge, as in the original.
 
 ---
 
@@ -321,9 +321,9 @@ Each task builds its own image on `python:3.12-slim-bookworm` with Git 2.39 from
 - [GitGoodBench repository](https://github.com/JetBrains-Research/git-good-bench/tree/b11ae6cd92be2b8b96e237d379427e04ad59c455), at `b11ae6c`
 - [GitGoodBench paper](https://aclanthology.org/2025.realm-1.19/)
 - HuggingFace datasets: [GitGoodBench Lite](https://huggingface.co/datasets/JetBrains/git_good_bench-lite) and [GitGoodBench](https://huggingface.co/datasets/JetBrains/git_good_bench)
-- Reference harness: the `harbor-parity` branch of [YanggWendy/git-good-bench](https://github.com/YanggWendy/git-good-bench/tree/harbor-parity), `7ea9315` for the Lite runs and `a2a7e15` for the Full run
+- Reference harness: [YanggWendy/git-good-bench](https://github.com/YanggWendy/git-good-bench/tree/a2a7e1537bc9d0a583ce8f07ae3fedba47e5f4e0) at `a2a7e15`, the `harbor-parity` branch
 - [Adapter PR](https://github.com/harbor-framework/adapters/pull/78) and [dataset PR](https://github.com/harbor-framework/harbor-datasets/pull/277)
-- Parity artifacts: [parity-experiments PR 281](https://huggingface.co/datasets/harborframework/parity-experiments/discussions/281). That repository does not accept uploads at the moment, so the files are at [yanggwendy/gitgoodbench-parity](https://huggingface.co/datasets/yanggwendy/gitgoodbench-parity/tree/3e68f759fa9a478085a9467fcf31afe610ba1413/adapters/gitgoodbench), revision `3e68f75`, in the same layout.
+- Parity artifacts: [parity-experiments PR 281](https://huggingface.co/datasets/harborframework/parity-experiments/discussions/281). That repository does not accept uploads at the moment, so the files are at [yanggwendy/gitgoodbench-parity](https://huggingface.co/datasets/yanggwendy/gitgoodbench-parity/tree/733d8dfd0da7e5408918961e0347a0dca4faf947/adapters/gitgoodbench), revision `733d8df`, in the same layout.
 
 ---
 

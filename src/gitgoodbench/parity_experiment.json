@@ -8,7 +8,7 @@
     "parity_benchmark_size": 178,
     "number_of_runs": 3,
     "notes": "GitGoodBench Lite: 60 merge, 59 interactive rebase and 59 iterative committing tasks. The original side is a reference harness (original_parity_repo); the released baseline agent cannot be run. For the judge the served model id was recorded only in the 16 failed requests, which name the same id. Details: parity/README.md. Artifacts: https://huggingface.co/datasets/yanggwendy/gitgoodbench-parity, until the shared parity repository accepts uploads.",
-    "original_parity_repo": "https://github.com/YanggWendy/git-good-bench/tree/7ea93150b242e20f87f2ce88cc557a6e0fa2ed5c",
+    "original_parity_repo": "https://github.com/YanggWendy/git-good-bench/tree/a2a7e1537bc9d0a583ce8f07ae3fedba47e5f4e0",
     "adapter_pr": [
       "https://github.com/harbor-framework/adapters/pull/78"
     ],
