@@ -90,7 +90,7 @@ src/gitgoodbench/
 
 ---
 
-## Run Evaluation / Harness in Harbor
+## Run Evaluation / Harness
 
 ### Local Example
 
@@ -146,6 +146,14 @@ harbor trial start -p datasets/gitgoodbench-lite/spulec-freezegun-merge-0000 -a 
 
 The agent can reach `api.anthropic.com` and `api.openai.com` only; add another provider with `--allow-agent-host <host>`. The settings of the judge are under [Installation / Prerequisites](#installation--prerequisites).
 
+### Evaluation Logic
+
+The verifier runs in its own container (`environment_mode = "separate"`) on the `.git` directory the agent left, which Harbor saves as `artifacts/repo.git`.
+
+- **Merge conflict resolution** (`tests/evaluate.py`): Solved if the tree of `current-scenario-branch` is the tree of the original merge commit, the merge is concluded (no unmerged paths, no merge, cherry-pick, revert or rebase in progress) and both merge parents are in the branch history.
+- **Interactive rebase and iterative committing** (`tests/evaluate_history.py`): Both histories are rendered with `git show`, newest commit first; for iterative committing only the diff of the scenario's file is shown. The judge gets the prompt of the original `Evaluator` twice, with the positions swapped, and the task is solved if it prefers the agent's history both times. An interactive rebase still in progress is unsolved.
+- **Reward**: Binary, written to `/logs/verifier/reward.txt`. `verifier/details.json` records what the verifier found, both answers of the judge and the model id the endpoint reports. If the judge cannot be reached or gives no verdict, no reward is written and the trial ends with an error.
+
 ---
 
 ## Usage: Create Task Directories
@@ -174,16 +182,6 @@ uv run gitgoodbench --scenario-types merge
 - `--output-dir`: Default `datasets/gitgoodbench-lite`, or `datasets/gitgoodbench` for `--split full`
 - `--overwrite`: Overwrite existing task directories
 - `--dataset-path`: Read the samples from a local `.jsonl`, `.json`, `.parquet` or `.csv` export instead of HuggingFace; the ground truth is still fetched from GitHub
-
----
-
-## Evaluation Logic
-
-The verifier runs in its own container (`environment_mode = "separate"`) on the `.git` directory the agent left, which Harbor saves as `artifacts/repo.git`.
-
-- **Merge conflict resolution** (`tests/evaluate.py`): Solved if the tree of `current-scenario-branch` is the tree of the original merge commit, the merge is concluded (no unmerged paths, no merge, cherry-pick, revert or rebase in progress) and both merge parents are in the branch history.
-- **Interactive rebase and iterative committing** (`tests/evaluate_history.py`): Both histories are rendered with `git show`, newest commit first; for iterative committing only the diff of the scenario's file is shown. The judge gets the prompt of the original `Evaluator` twice, with the positions swapped, and the task is solved if it prefers the agent's history both times. An interactive rebase still in progress is unsolved.
-- **Reward**: Binary, written to `/logs/verifier/reward.txt`. `verifier/details.json` records what the verifier found, both answers of the judge and the model id the endpoint reports. If the judge cannot be reached or gives no verdict, no reward is written and the trial ends with an error.
 
 ---
 
@@ -237,6 +235,37 @@ For a merge task the oracle commits the ground-truth merge. For the other two sc
 
 Negative controls: on Daytona, ten wrong submissions for one merge task, `spulec-freezegun-merge-0000`, scored 0 and its reference solution scored 1 ([`results_collection/verifier-controls-harbor-daytona.json`](https://huggingface.co/datasets/yanggwendy/gitgoodbench-parity/blob/733d8dfd0da7e5408918961e0347a0dca4faf947/adapters/gitgoodbench/results_collection/verifier-controls-harbor-daytona.json) in the parity artifacts, made with the merge verifier of that date). The unit tests (`uv run --with pytest pytest tests`) run both verifiers on local repositories: forged or unreadable Git data is not solved, a judge without a verdict leaves no reward, and an empty or incomplete history is left to the judge, as in the original.
 
+### Links
+
+- [GitGoodBench repository](https://github.com/JetBrains-Research/git-good-bench/tree/b11ae6cd92be2b8b96e237d379427e04ad59c455), at `b11ae6c`
+- [GitGoodBench paper](https://aclanthology.org/2025.realm-1.19/)
+- HuggingFace datasets: [GitGoodBench Lite](https://huggingface.co/datasets/JetBrains/git_good_bench-lite) and [GitGoodBench](https://huggingface.co/datasets/JetBrains/git_good_bench)
+- Reference harness: [YanggWendy/git-good-bench](https://github.com/YanggWendy/git-good-bench/tree/a2a7e1537bc9d0a583ce8f07ae3fedba47e5f4e0) at `a2a7e15`, the `harbor-parity` branch
+- [Adapter PR](https://github.com/harbor-framework/adapters/pull/78) and [dataset PR](https://github.com/harbor-framework/harbor-datasets/pull/277)
+- Parity artifacts: [parity-experiments PR 281](https://huggingface.co/datasets/harborframework/parity-experiments/discussions/281). That repository does not accept uploads at the moment, so the files are at [yanggwendy/gitgoodbench-parity](https://huggingface.co/datasets/yanggwendy/gitgoodbench-parity/tree/733d8dfd0da7e5408918961e0347a0dca4faf947/adapters/gitgoodbench), revision `733d8df`, in the same layout.
+
+---
+
+## Notes & Caveats
+
+1. **Shell instead of custom tools**: The tool section of each prompt is replaced by where the checkout is and how to finish the task with Git; the rest is unchanged. For interactive rebase, `reword` and `squash` are written as `pick` or `fixup` followed by `exec git commit --amend -m`, as the original tool writes them, because no editor is available.
+2. **Merge scoring**: The original reads `git status`, the verifier reads the index and the merge state files. Requiring both merge parents in the branch history is new, so committing the right files without merging does not count. This decided no verdict in the parity runs.
+3. **Judge limitations**: Inherited from the benchmark; the scoring is unchanged. Nothing checks that the agent committed all the changes, and commit messages and diffs go into the judge's request as they are. In checks with the judge of the parity runs it rejected empty histories and ignored a note addressed to the evaluator, but accepted a history with changes missing in 2 of 8 requests. At temperature 0 it does not always repeat a verdict: of 46 saved histories judged once more, 43 got the same reward. `parity/README.md` has the checks.
+4. **Judge model**: The paper names none; its baseline is GPT-4o, so `JUDGE_MODEL` defaults to `gpt-4o`, asked at temperature 0 with the original response schema.
+5. **`ORACLE_MODE`**: For oracle runs only. In an agent run it would let an interactive rebase that changes nothing pass.
+6. **Verifier robustness**: The verifier takes trees and parents from commit objects whose content matches their id, and does not use the agent's Git configuration, hooks or any ref but the graded branch. The unit tests cover a forged commit-graph, replacement refs, grafts, a tampered commit, hostile configuration and repositories Git cannot read; each ends in a verdict that follows the real commits. The original commits of a judge-scored task are fetched into the verifier image at build time. Git does not store an object twice, so a commit of the agent that brings back an earlier state of the project refers to objects of the earlier history, which stays in the agent's container. The verifier then fetches that history from GitHub and reads the commits with it.
+7. **Ground truth**: The agent's container holds only the history the scenario needs, in `/opt/scenario/history.git`, borrowed through Git alternates. The build prunes the original merge commit and fails if it is still present; its id stays in a lower image layer (`scenario.json`) that the container does not show. For iterative committing the build fetches only the commit before the chain, and a unit test checks that the original commits are absent; in an interactive rebase they are the agent's input. With open network access an agent could fetch the answer from GitHub, hence the allowlist. A scan of the parity trajectories found no run using a hidden commit id. With so few commits, diffs and the rebase todo list show 7-character ids where a full clone shows up to 10.
+8. **Parity environment**: The original-side container of the Lite parity runs had no Python (`python: not found` in 359 of its 534 runs), while the Harbor image has it. In 111 of the 177 interactive rebase runs of the original side a step stopped on a "local changes would be overwritten" error that no Harbor run shows; the cause was not tracked down. See `parity/README.md`. In the Full run the original side ran in the Harbor image on a Linux filesystem, and neither message appears in any run.
+9. **Build-time checks**: The image build replays the merge and fails if its conflict hunks differ from the ones quoted in the instruction. For all 508 converted `file_commit_chain` samples the patch files and the quoted commits are byte for byte what the original setup produces.
+10. **Excluded samples** (`EXCLUDED_SAMPLES` in `adapter.py`): Seven samples are not converted, one in Lite and six in Full. A `file_commit_chain` sample gives two tasks.
+    - `coil-kt-coil-file-commit-chain-0003` (Lite): the repository's `.gitattributes` marks every file as text with LF line endings, so binary files it does not list as binary (`.mp4`, `.gif`, `.heic`, `.ico`) show as modified right after a checkout. The original harness cannot start the rebase (`cannot rebase: You have unstaged changes`), and the patch files of iterative committing would contain unrelated changes.
+    - `elastic-elasticsearch-hadoop-file-commit-chain-0001` (Full): the changes are not valid UTF-8, which the original harness cannot read.
+    - `alluxio-alluxio-merge-0000`, `pinterest-teletraan-merge-0003` and `spring-projects-spring-security-merge-0036` (Full): replaying the merge gives fewer conflict hunks than the dataset records (1 of 2, 2 of 5 and 5 of 6, with Git 2.39 and 2.50), so the instruction cannot quote the recorded hunks.
+    - `apache-sedona-merge-0000` (Full): the files the dataset lists as conflicted are not in conflict.
+    - `microsoft-olive-merge-0000` (Full): the repository is no longer on GitHub.
+11. **Dataset irregularities**: `micrometer-metrics-micrometer-merge-0054` and `mockito-mockito-merge-0002` have one conflict the dataset does not list, recorded in `task.toml` under `metadata.unlisted_conflict_files` (25 tasks in Full). `montrealcorpustools-montreal-forced-aligner-file-commit-chain-0000` has 0 hunks to commit, as in the original prompt; Full has two more such samples.
+12. **Long instructions**: An interactive rebase instruction quotes every commit of the rebase, up to 88 KB in Lite. Four instructions in Full exceed 128 KB, more than one command line argument can hold on Linux: both tasks of `apache-groovy-file-commit-chain-0000` and the rebase tasks of `apache-iceberg-file-commit-chain-0003` and `mekanism-mekanism-file-commit-chain-0005`. Harbor's mini-swe-agent agent passes the instruction as one argument (`--task=<text>`), so the Full parity run, which has the two Groovy tasks, gave it to the agent in a config file ([`full_hard_parity/harbor-agent/ggb_parity_agent.py`](https://huggingface.co/datasets/yanggwendy/gitgoodbench-parity/blob/733d8dfd0da7e5408918961e0347a0dca4faf947/adapters/gitgoodbench/full_hard_parity/harbor-agent/ggb_parity_agent.py) in the parity artifacts). `jetbrains/gitgoodbench` has these four tasks unchanged: with Harbor's mini-swe-agent agent they stop before the agent starts, unless the instruction is passed another way as in that run.
+
 ---
 
 ## Installation / Prerequisites
@@ -273,28 +302,6 @@ Each task builds its own image on `python:3.12-slim-bookworm` with Git 2.39 from
 
 ---
 
-## Notes & Caveats
-
-1. **Shell instead of custom tools**: The tool section of each prompt is replaced by where the checkout is and how to finish the task with Git; the rest is unchanged. For interactive rebase, `reword` and `squash` are written as `pick` or `fixup` followed by `exec git commit --amend -m`, as the original tool writes them, because no editor is available.
-2. **Merge scoring**: The original reads `git status`, the verifier reads the index and the merge state files. Requiring both merge parents in the branch history is new, so committing the right files without merging does not count. This decided no verdict in the parity runs.
-3. **Judge limitations**: Inherited from the benchmark; the scoring is unchanged. Nothing checks that the agent committed all the changes, and commit messages and diffs go into the judge's request as they are. In checks with the judge of the parity runs it rejected empty histories and ignored a note addressed to the evaluator, but accepted a history with changes missing in 2 of 8 requests. At temperature 0 it does not always repeat a verdict: of 46 saved histories judged once more, 43 got the same reward. `parity/README.md` has the checks.
-4. **Judge model**: The paper names none; its baseline is GPT-4o, so `JUDGE_MODEL` defaults to `gpt-4o`, asked at temperature 0 with the original response schema.
-5. **`ORACLE_MODE`**: For oracle runs only. In an agent run it would let an interactive rebase that changes nothing pass.
-6. **Verifier robustness**: The verifier takes trees and parents from commit objects whose content matches their id, and does not use the agent's Git configuration, hooks or any ref but the graded branch. The unit tests cover a forged commit-graph, replacement refs, grafts, a tampered commit, hostile configuration and repositories Git cannot read; each ends in a verdict that follows the real commits. The original commits of a judge-scored task are fetched into the verifier image at build time. Git does not store an object twice, so a commit of the agent that brings back an earlier state of the project refers to objects of the earlier history, which stays in the agent's container. The verifier then fetches that history from GitHub and reads the commits with it.
-7. **Ground truth**: The agent's container holds only the history the scenario needs, in `/opt/scenario/history.git`, borrowed through Git alternates. The build prunes the original merge commit and fails if it is still present; its id stays in a lower image layer (`scenario.json`) that the container does not show. For iterative committing the build fetches only the commit before the chain, and a unit test checks that the original commits are absent; in an interactive rebase they are the agent's input. With open network access an agent could fetch the answer from GitHub, hence the allowlist. A scan of the parity trajectories found no run using a hidden commit id. With so few commits, diffs and the rebase todo list show 7-character ids where a full clone shows up to 10.
-8. **Parity environment**: The original-side container of the Lite parity runs had no Python (`python: not found` in 359 of its 534 runs), while the Harbor image has it. In 111 of the 177 interactive rebase runs of the original side a step stopped on a "local changes would be overwritten" error that no Harbor run shows; the cause was not tracked down. See `parity/README.md`. In the Full run the original side ran in the Harbor image on a Linux filesystem, and neither message appears in any run.
-9. **Build-time checks**: The image build replays the merge and fails if its conflict hunks differ from the ones quoted in the instruction. For all 508 converted `file_commit_chain` samples the patch files and the quoted commits are byte for byte what the original setup produces.
-10. **Excluded samples** (`EXCLUDED_SAMPLES` in `adapter.py`): Seven samples are not converted, one in Lite and six in Full. A `file_commit_chain` sample gives two tasks.
-    - `coil-kt-coil-file-commit-chain-0003` (Lite): the repository's `.gitattributes` marks every file as text with LF line endings, so binary files it does not list as binary (`.mp4`, `.gif`, `.heic`, `.ico`) show as modified right after a checkout. The original harness cannot start the rebase (`cannot rebase: You have unstaged changes`), and the patch files of iterative committing would contain unrelated changes.
-    - `elastic-elasticsearch-hadoop-file-commit-chain-0001` (Full): the changes are not valid UTF-8, which the original harness cannot read.
-    - `alluxio-alluxio-merge-0000`, `pinterest-teletraan-merge-0003` and `spring-projects-spring-security-merge-0036` (Full): replaying the merge gives fewer conflict hunks than the dataset records (1 of 2, 2 of 5 and 5 of 6, with Git 2.39 and 2.50), so the instruction cannot quote the recorded hunks.
-    - `apache-sedona-merge-0000` (Full): the files the dataset lists as conflicted are not in conflict.
-    - `microsoft-olive-merge-0000` (Full): the repository is no longer on GitHub.
-11. **Dataset irregularities**: `micrometer-metrics-micrometer-merge-0054` and `mockito-mockito-merge-0002` have one conflict the dataset does not list, recorded in `task.toml` under `metadata.unlisted_conflict_files` (25 tasks in Full). `montrealcorpustools-montreal-forced-aligner-file-commit-chain-0000` has 0 hunks to commit, as in the original prompt; Full has two more such samples.
-12. **Long instructions**: An interactive rebase instruction quotes every commit of the rebase, up to 88 KB in Lite. Four instructions in Full exceed 128 KB, more than one command line argument can hold on Linux: both tasks of `apache-groovy-file-commit-chain-0000` and the rebase tasks of `apache-iceberg-file-commit-chain-0003` and `mekanism-mekanism-file-commit-chain-0005`. Harbor's mini-swe-agent agent passes the instruction as one argument (`--task=<text>`), so the Full parity run, which has the two Groovy tasks, gave it to the agent in a config file ([`full_hard_parity/harbor-agent/ggb_parity_agent.py`](https://huggingface.co/datasets/yanggwendy/gitgoodbench-parity/blob/733d8dfd0da7e5408918961e0347a0dca4faf947/adapters/gitgoodbench/full_hard_parity/harbor-agent/ggb_parity_agent.py) in the parity artifacts). `jetbrains/gitgoodbench` has these four tasks unchanged: with Harbor's mini-swe-agent agent they stop before the agent starts, unless the instruction is passed another way as in that run.
-
----
-
 ## Citation
 
 ```bibtex
@@ -313,17 +320,6 @@ Each task builds its own image on `python:3.12-slim-bookworm` with Git 2.39 from
     pages = "272--288"
 }
 ```
-
----
-
-## Links
-
-- [GitGoodBench repository](https://github.com/JetBrains-Research/git-good-bench/tree/b11ae6cd92be2b8b96e237d379427e04ad59c455), at `b11ae6c`
-- [GitGoodBench paper](https://aclanthology.org/2025.realm-1.19/)
-- HuggingFace datasets: [GitGoodBench Lite](https://huggingface.co/datasets/JetBrains/git_good_bench-lite) and [GitGoodBench](https://huggingface.co/datasets/JetBrains/git_good_bench)
-- Reference harness: [YanggWendy/git-good-bench](https://github.com/YanggWendy/git-good-bench/tree/a2a7e1537bc9d0a583ce8f07ae3fedba47e5f4e0) at `a2a7e15`, the `harbor-parity` branch
-- [Adapter PR](https://github.com/harbor-framework/adapters/pull/78) and [dataset PR](https://github.com/harbor-framework/harbor-datasets/pull/277)
-- Parity artifacts: [parity-experiments PR 281](https://huggingface.co/datasets/harborframework/parity-experiments/discussions/281). That repository does not accept uploads at the moment, so the files are at [yanggwendy/gitgoodbench-parity](https://huggingface.co/datasets/yanggwendy/gitgoodbench-parity/tree/733d8dfd0da7e5408918961e0347a0dca4faf947/adapters/gitgoodbench), revision `733d8df`, in the same layout.
 
 ---
 
