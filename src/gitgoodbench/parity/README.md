@@ -6,7 +6,6 @@ The same agent, model and judge ran on the original GitGoodBench harness and on 
 |------------|-------|----------|--------|------------|
 | [Lite](#lite-experiment), 2026-11-25 to 2026-11-28 | 178 | 45.51 ± 1.49 | 44.19 ± 0.99 | overlap overall and in every scenario |
 | [Hard Full tasks](#experiment-on-hard-full-tasks), 2026-12-01 | 120 | 41.94 ± 1.00 | 41.67 ± 0.83 | overlap overall and in iterative committing; share one value in merge and interactive rebase |
-| [Lite merge tasks only](#earlier-experiment-merge-tasks-only), 2026-10-26, replaced by the Lite experiment | 60 | 40.56 ± 2.00 | 41.67 ± 0.96 | overlap |
 
 Paths that start with `results/` are in this folder; other file paths are in the artifact repository, see [Files](#files).
 
@@ -131,7 +130,7 @@ No run reached the time limit. The agent took 14.7 steps per run on both sides; 
 
 ### Sample
 
-120 tasks from `JetBrains/git_good_bench` at revision `09ea69b`: 40 merge samples and 40 `file_commit_chain` samples, each giving an interactive rebase and an iterative committing task. Ids in [`full-hard/task-ids.txt`](full-hard/task-ids.txt), drawn by [`full-hard/select_sample.py`](full-hard/select_sample.py). The reviewer approved the sample before any run.
+120 tasks from `JetBrains/git_good_bench` at revision `09ea69b`: 40 merge samples and 40 `file_commit_chain` samples, each giving an interactive rebase and an iterative committing task. Ids in [`results/full-hard-task-ids.txt`](results/full-hard-task-ids.txt), drawn by `full_hard_parity/sample/select_sample.py`. The reviewer approved the sample before any run.
 
 * Pool: the 325 samples labelled `hard`, without the 3 the adapter excludes and the 2 whose commits Lite covers (`kotlin_dokka_merge_0006`, `autonomousapps_dependency_analysis_gradle_plugin_file_commit_chain_0000`): 150 merge and 170 `file_commit_chain` samples.
 * Draw: per sample type 13 Java, 14 Kotlin and 13 Python samples, one per repository. The sorted ids of a language are shuffled with `random.Random(20261130)` and taken in that order.
@@ -146,8 +145,8 @@ The scenario setup of the original harness, its `Evaluator` and `--hide-ground-t
 | Tasks | generated at adapter `e3938d7` | `--split full`, generated at adapter `fdf440d` |
 | Reference harness | `6c6b90f`, then `7ea9315` | `a2a7e15` |
 | Task to mini-swe-agent, both sides | `--task=<text>` | a config file (`run.task`); the two prompts of `apache-groovy-file-commit-chain-0000` are 207 KB and 480 KB, and one command line argument holds 128 KB on Linux |
-| Agent toolchain | mini-swe-agent and litellm pinned on the original side; litellm not pinned on Harbor (the runs got 1.111.0) | every distribution pinned to [`full-hard/agent-toolchain.requirements.txt`](full-hard/agent-toolchain.requirements.txt) and checked after installation, both sides, Python 3.12.16 |
-| Harbor agent | Harbor's mini-swe-agent agent | [`full-hard/ggb_parity_agent.py`](full-hard/ggb_parity_agent.py), a subclass with the two changes above |
+| Agent toolchain | mini-swe-agent and litellm pinned on the original side; litellm not pinned on Harbor (the runs got 1.111.0) | every distribution pinned to `full_hard_parity/harbor-agent/agent-toolchain.requirements.txt` and checked after installation, both sides, Python 3.12.16 |
+| Harbor agent | Harbor's mini-swe-agent agent | `full_hard_parity/harbor-agent/ggb_parity_agent.py`, a subclass with the two changes above |
 | Harbor jobs | one job with `n_attempts: 3` | one job per run |
 | Original side: host | macOS on arm64, Docker Desktop, clone bind-mounted from a macOS volume | one Daytona sandbox per worker, Docker 28.3.3 on x86_64, clone on the sandbox's Linux filesystem |
 | Original side: image | `ubuntu:24.04`: Git 2.43, no Python | `python:3.12-slim-bookworm` with the packages and Git settings of the Harbor images: Git 2.39.5, Python 3.12.16, no Git LFS |
@@ -221,15 +220,6 @@ In the last two the agent amended the commit the scenario starts from, which is 
 
 Cost of the fetch, in a sandbox with the verifier's resources (1 CPU, 2 GB memory, 10 GB disk), for `aws/aws-sdk-java-v2` and the six largest repositories of the `file_commit_chain` samples: 1 to 71 seconds, at most 640 MB on disk, a memory peak of 1.1 GB.
 
-## Earlier experiment: merge tasks only
-
-On 2026-10-26, before the other two scenarios were added, on the 60 Lite merge tasks; replaced by the Lite experiment.
-
-* **Setup**: mini-swe-agent 2.4.6 with litellm 1.91.1 and `deepseek-v4-1-flash-260910`, 3 runs per side, 30 minute limit. Original side: harness `323a7f8` (published as `0375616` with a README section) with `--hide-ground-truth`. Harbor side: Harbor at `357c5e74020fc0890d69fb3a7db610896b9ce57d` on Daytona, `litellm==1.91.1` pinned, and the verifier of that time, which ran inside the agent's container.
-* **Result**: original 22, 25 and 26 of 60, 40.56 ± 2.00; Harbor 24, 26 and 25, 41.67 ± 0.96. The run ranges overlap (36.67–43.33 vs 40.00–43.33). Per language: original Java 25.0%, Kotlin 46.7%, Python 50.0%; Harbor 25.0%, 50.0%, 50.0%. 21 tasks are solved in all runs on both sides, 31 in none, and no task differs by more than one run. No run reached the time limit; median agent time about two minutes on both sides.
-* **Limits**: the final repositories were not saved, so the runs cannot be graded again. A scan of the saved trajectories and verifier output finds no run that the later checks would grade differently: all 105 unsolved Harbor runs fail the tree comparison, and no solved run shows a merge left in progress, a missing parent or altered Git data. The incoming parent was reachable through `refs/gitgoodbench/incoming`, and the name appeared in a command's output in 64 of the 180 runs of each side, so those agents could read the benchmark's name; the ref is now `refs/scenario/incoming`. The agent listed all refs, the reflog or the remote in 107 of the 180 original-side runs and in no Harbor run; no run used the id of the ground-truth commit.
-* **Replaced runs**: three original-side runs lost their model connection while the host was suspended and timed out after 7.5 to 13 hours. They were run again, unsolved before and after, so counting the replaced records gives the same result. One Harbor trial failed with a Daytona `502` while its sandbox was created and was resumed.
-
 ## Reproduction
 
 ### Lite
@@ -274,12 +264,13 @@ Harbor side, from the root of the adapters repository, with the same three varia
 ```bash
 cd src/gitgoodbench
 uv run gitgoodbench --split full --output-dir ../../datasets/gitgoodbench-full-hard \
-    --task-ids $(cat parity/full-hard/task-ids.txt)
+    --task-ids $(cat parity/results/full-hard-task-ids.txt)
 cd ../..
 
-# One run; three runs are three jobs. Replace the host under extra_allowed_hosts with your endpoint's.
-PYTHONPATH=src/gitgoodbench/parity/full-hard uvx --from 'harbor[daytona]==0.27.0' harbor run \
-    -c src/gitgoodbench/parity/full-hard/run_gitgoodbench_full_hard_parity.yaml --job-name full-hard-run1
+# One run; three runs are three jobs. <artifacts> is full_hard_parity/ of the artifact repository.
+# In the job file, set jobs_dir, the dataset path and the host under extra_allowed_hosts to yours.
+PYTHONPATH=<artifacts>/harbor-agent uvx --from 'harbor[daytona]==0.27.0' harbor run \
+    -c <artifacts>/runs/harbor-jobs/run1.yaml
 ```
 
 Original side, as root on a Linux x86_64 host with Docker, once per sample, scenario and run:
@@ -312,10 +303,11 @@ In this folder:
 * `results/mswea-deepseek-v4.1-flash-lite-*`, `results/mswea-deepseek-v4.1-flash-full-hard-*`: one record per run of each side and the summary of each experiment; the hard Full summary also lists the regraded and repeated runs.
 * `results/oracle-harbor-daytona.json`: the Lite oracle job.
 * `results/oracle-harbor-daytona-full.json`: the Full oracle, which ran as two Harbor jobs because the sandbox of `mihonapp-mihon-file-commit-chain-0000-rebase` could not be built in the first. It is the result of the first job with that trial replaced by the one of the second job, aggregated as Harbor aggregates a job; the replacement is listed under `oracle__adhoc`. Both job files are in `oracle/harbor_full/`.
-* `run_gitgoodbench_parity.yaml`, `full-hard/`: the job files, and the hard Full sample and Harbor agent.
+* `results/full-hard-task-ids.txt`: the 120 tasks of the hard Full experiment.
+* `run_gitgoodbench_parity.yaml`: the job file of the Lite runs.
 
-In the artifact repository, [yanggwendy/gitgoodbench-parity](https://huggingface.co/datasets/yanggwendy/gitgoodbench-parity/tree/b46d689593dae35063c74f301e263a0ed1a62851/adapters/gitgoodbench) at revision `b46d689`:
+In the artifact repository, [yanggwendy/gitgoodbench-parity](https://huggingface.co/datasets/yanggwendy/gitgoodbench-parity/tree/3e68f759fa9a478085a9467fcf31afe610ba1413/adapters/gitgoodbench) at revision `3e68f75`:
 
 * `original_parity/`, `harbor_parity/`: the Lite trajectories of both sides, the final repository of every Harbor trial and the replaced runs. `unpack_harbor_trial.sh` prepares a trial for `harbor trials regrade`; the repository README has the commands.
-* `full_hard_parity/`: the same for the hard Full experiment, plus the check without a model, the interrupted and regraded trials and the scripts that drove both sides.
-* `oracle/`, `results_collection/`, `earlier_merge_experiment/`: the oracle jobs and original-side oracle runs; the lookup scans, rerun rules, verifier controls and regrade, and judge checks; the merge-only experiment.
+* `full_hard_parity/`: the same for the hard Full experiment, plus the sample and the script that draws it, the Harbor agent with its pinned toolchain, the job files, the check without a model, the interrupted and regraded trials and the scripts that drove both sides.
+* `oracle/`, `results_collection/`: the oracle jobs and original-side oracle runs; the lookup scans, rerun rules, verifier controls and regrade, and judge checks.

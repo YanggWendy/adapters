@@ -42,8 +42,8 @@
         "parity_unmatching_agents": [
           "None"
         ],
-        "parity_costs": "$37",
-        "notes": "60 merge, 59 interactive rebase and 59 iterative committing tasks; one file_commit_chain sample of Lite cannot be set up by the original harness and is excluded. registry_benchmark_size is 0 until the dataset PR is merged. parity_costs is an estimate from the agents' token usage at list prices: $24 for the 1,068 runs of the 178-task experiment and $13 for the 360 runs of the earlier merge experiment; judge calls, replaced runs and sandbox compute are not included. Details: parity/README.md."
+        "parity_costs": "$24",
+        "notes": "60 merge, 59 interactive rebase and 59 iterative committing tasks; one file_commit_chain sample of Lite cannot be set up by the original harness and is excluded. registry_benchmark_size is 0 until the dataset PR is merged. parity_costs is an estimate from the agents' token usage at list prices for the 1,068 runs; judge calls, replaced runs and sandbox compute are not included. Details: parity/README.md."
       },
       {
         "split": "full",
