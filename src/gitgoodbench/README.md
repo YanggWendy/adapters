@@ -155,7 +155,7 @@ The second row is an experiment the review asked for: 120 tasks from samples of 
 | Interactive rebase | 40 | 64.17 ± 1.6667 | 60.83 ± 1.6667 |
 | Iterative committing | 40 | 45.83 ± 3.3333 | 45.83 ± 1.6667 |
 
-Per-run solve rates: original 42.50, 43.33, 40.00; Harbor 42.50, 42.50, 40.00. The run ranges overlap overall and in iterative committing; in merge and in interactive rebase they share one value (17.50 and 62.50). 116 of the 120 tasks differ by at most one run. This experiment showed a defect of the verifier: a commit of the agent that brings back an earlier state of a file or directory could not be read, and the run scored 0. The verifier is fixed, four Harbor runs were graded again with it, and three of them changed from 0 to 1. [`parity/full-hard-experiment.md`](parity/full-hard-experiment.md) has the sample, the setup of both sides and the fix.
+Per-run solve rates: original 42.50, 43.33, 40.00; Harbor 42.50, 42.50, 40.00. The run ranges overlap overall and in iterative committing; in merge and in interactive rebase they share one value (17.50 and 62.50). 116 of the 120 tasks differ by at most one run. This experiment showed a defect of the verifier: a commit of the agent that brings back an earlier state of a file or directory could not be read, and the run scored 0. The verifier is fixed, four Harbor runs were graded again with it, and three of them changed from 0 to 1. [`parity/README.md`](parity/README.md#experiment-on-hard-full-tasks) has the sample, the setup of both sides and the fix.
 
 [`parity/README.md`](parity/README.md) has the setup, the commands of both sides, the differences between the two sides, the repeated runs, the judge checks and the revision each experiment used. Two points deviate from the adapter guide:
 
@@ -193,7 +193,7 @@ cd src/gitgoodbench && uv run gitgoodbench && cd ../..
 uvx --from 'harbor[daytona]==0.27.0' harbor run -c src/gitgoodbench/parity/run_gitgoodbench_parity.yaml
 ```
 
-The commands of the original side, the two points where they differ from the reported runs and what to change for a new parity run are in [`parity/README.md`](parity/README.md#reproduction). The commands of the experiment on hard Full tasks are in [`parity/full-hard-experiment.md`](parity/full-hard-experiment.md#reproduction).
+The commands of the original side, those of the experiment on hard Full tasks and what to change for a new parity run are in [`parity/README.md`](parity/README.md#reproduction).
 
 ## Notes & Caveats
 
@@ -216,7 +216,7 @@ The commands of the original side, the two points where they differ from the rep
 - **Dataset irregularities**: `micrometer-metrics-micrometer-merge-0054` and `mockito-mockito-merge-0002` have one conflict the dataset does not list, recorded in `task.toml` under `metadata.unlisted_conflict_files` (25 tasks in Full). `montrealcorpustools-montreal-forced-aligner-file-commit-chain-0000` has 0 hunks to commit, as in the original prompt; Full has two more such samples.
 - **Long instructions**: An interactive rebase instruction quotes every commit of the rebase, up to 88 KB in Lite. Four instructions in Full exceed 128 KB, more than one command line argument can hold on Linux: both tasks of `apache-groovy-file-commit-chain-0000` and the rebase tasks of `apache-iceberg-file-commit-chain-0003` and `mekanism-mekanism-file-commit-chain-0005`. Harbor's mini-swe-agent agent passes the instruction as one argument (`--task=<text>`), so the parity run on hard Full tasks, which has the two Groovy tasks, gave it to the agent in a config file ([`parity/full-hard/ggb_parity_agent.py`](parity/full-hard/ggb_parity_agent.py)). `jetbrains/gitgoodbench` has these four tasks unchanged: with Harbor's mini-swe-agent agent they stop before the agent starts, unless the instruction is passed another way as in that experiment.
 - **Images**: Git 2.39 from Debian bookworm; other versions can cut conflict hunks differently. Builds fetch history from GitHub and can take several minutes and a few GB of disk; the tasks request 10 GB.
-- **Earlier experiment**: A first parity experiment covered the 60 merge tasks only. Its final repositories were not saved, so its runs cannot be graded again; see [`parity/earlier-merge-experiment.md`](parity/earlier-merge-experiment.md).
+- **Earlier experiment**: A first parity experiment covered the 60 merge tasks only. Its final repositories were not saved, so its runs cannot be graded again; see [`parity/README.md`](parity/README.md#earlier-experiment-merge-tasks-only).
 
 ## Installation / Prerequisites
 

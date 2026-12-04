@@ -94,8 +94,8 @@
     "adapted_benchmark_size": 1343,
     "parity_benchmark_size": 120,
     "number_of_runs": 3,
-    "notes": "Second experiment, asked for in the review: 120 tasks of GitGoodBench Full from samples labelled hard, 40 per scenario, drawn with a fixed seed. Full is generated with --split full (1,343 tasks) and proposed as jetbrains/gitgoodbench. Same agent, model and judge as the entry of 2026-11-28. The original side is the reference harness (original_parity_repo) with parity/reference-harness-parity-environment.patch, which runs the agent in the image, limits and network policy of the Harbor tasks. Four Harbor runs were graded again after a verifier fix and three changed from 0 to 1; with the verdicts of the runs the Harbor rates are 58.33 for interactive rebase and 40.83 overall. Runs were repeated by the same rules on both sides; the replaced records are kept with the artifacts. Details: parity/full-hard-experiment.md.",
-    "original_parity_repo": "https://github.com/YanggWendy/git-good-bench/tree/7cc0a5edb674c12eba983d267986ba6240fdf48f",
+    "notes": "Second experiment, asked for in the review: 120 tasks of GitGoodBench Full from samples labelled hard, 40 per scenario, drawn with a fixed seed. Full is generated with --split full (1,343 tasks) and proposed as jetbrains/gitgoodbench. Same agent, model and judge as the entry of 2026-11-28. The original side is the reference harness at original_parity_repo, which runs the agent in the image, limits and network policy of the Harbor tasks. Four Harbor runs were graded again after a verifier fix and three changed from 0 to 1; with the verdicts of the runs the Harbor rates are 58.33 for interactive rebase and 40.83 overall. Runs were repeated by the same rules on both sides; the replaced records are kept with the artifacts. Details: parity/README.md.",
+    "original_parity_repo": "https://github.com/YanggWendy/git-good-bench/tree/a2a7e1537bc9d0a583ce8f07ae3fedba47e5f4e0",
     "adapter_pr": [
       "https://github.com/harbor-framework/adapters/pull/78",
       "https://github.com/harbor-framework/harbor/pull/3327"
@@ -181,7 +181,7 @@
     "adapted_benchmark_size": 178,
     "parity_benchmark_size": 60,
     "number_of_runs": 3,
-    "notes": "Earlier experiment on the 60 Lite merge tasks, replaced by the entry of 2026-11-28. Same reference harness and agent, with litellm 1.91.1; Harbor at 357c5e74020fc0890d69fb3a7db610896b9ce57d on Daytona, verifier inside the agent's container. The final repositories were not saved. Details: parity/earlier-merge-experiment.md.",
+    "notes": "Earlier experiment on the 60 Lite merge tasks, replaced by the entry of 2026-11-28. Same reference harness and agent, with litellm 1.91.1; Harbor at 357c5e74020fc0890d69fb3a7db610896b9ce57d on Daytona, verifier inside the agent's container. The final repositories were not saved. Details: parity/README.md.",
     "original_parity_repo": "https://github.com/YanggWendy/git-good-bench/tree/0375616a91a58e495b370908918d01991bc6ebf4",
     "adapter_pr": [
       "https://github.com/harbor-framework/adapters/pull/78",

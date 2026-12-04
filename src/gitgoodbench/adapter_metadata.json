@@ -61,7 +61,7 @@
           "None"
         ],
         "parity_costs": "$23",
-        "notes": "445 merge, 449 interactive rebase and 449 iterative committing tasks, generated with --split full and proposed as jetbrains/gitgoodbench; registry_benchmark_size is 0 until the dataset PR is merged. The parity experiment ran 120 tasks from samples labelled hard, 40 per scenario, drawn with a fixed seed. The run ranges overlap overall and in iterative committing and share one value in merge and in interactive rebase. parity_costs is an estimate from the agents' token usage at list prices for the 720 runs; judge calls, replaced runs, the pilot and sandbox compute are not included. Details: parity/full-hard-experiment.md."
+        "notes": "445 merge, 449 interactive rebase and 449 iterative committing tasks, generated with --split full and proposed as jetbrains/gitgoodbench; registry_benchmark_size is 0 until the dataset PR is merged. The parity experiment ran 120 tasks from samples labelled hard, 40 per scenario, drawn with a fixed seed. The run ranges overlap overall and in iterative committing and share one value in merge and in interactive rebase. parity_costs is an estimate from the agents' token usage at list prices for the 720 runs; judge calls, replaced runs, the pilot and sandbox compute are not included. Details: parity/README.md."
       }
     ]
   }

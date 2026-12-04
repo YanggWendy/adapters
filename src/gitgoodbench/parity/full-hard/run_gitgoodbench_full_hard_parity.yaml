@@ -10,7 +10,7 @@
 # pinned toolchain and the task in a config file (ggb_parity_agent.py, which
 # has to be on PYTHONPATH). The environment must provide OPENAI_API_KEY,
 # OPENAI_BASE_URL and JUDGE_MODEL=deepseek-v4.1-flash, as for the Lite job.
-# ../full-hard-experiment.md describes both sides and gives the Harbor version.
+# ../README.md describes both sides and gives the Harbor version.
 jobs_dir: jobs
 n_attempts: 1
 n_concurrent_trials: 16
