@@ -103,7 +103,7 @@ Revision each experiment ran on (adapter commits of the adapter PR, harness comm
 | Experiment | Date | Revision | Outcome | File |
 |------------|------|----------|---------|------|
 | Oracle, Harbor, Lite | 2026-11-29 | adapter `6c98599` | 178/178 | `results/oracle-harbor-daytona.json` |
-| Oracle, Harbor, Full | 2026-11-24 | adapter `e3938d7` | 1,343/1,343, one task in a second job | `oracle/harbor_full/` |
+| Oracle, Harbor, Full | 2026-11-24 | adapter `e3938d7` | 1,343/1,343, one task in a second job | `results/oracle-harbor-daytona-full.json` |
 | Oracle, original side, merge | 2026-10-19 | harness `323a7f8` | 60/60 | `oracle/original/results.jsonl` |
 | Oracle, original side, other two | 2026-11-24 | harness `6c6b90f`, `--oracle-mode` | 59/59 and 59/59 | `oracle/original/results-file-commit-chain.jsonl` |
 | Negative controls, Harbor, one merge task | 2026-11-22 | adapter `6b067df` | 0 in all 10 | `results_collection/verifier-controls-harbor-daytona.json` |
@@ -203,6 +203,7 @@ The scan (`results_collection/*-leakage-scan.jsonl`) covers the 357 merge and it
 * `mswea-deepseek-v4.1-flash-lite-original-side.jsonl` and `mswea-deepseek-v4.1-flash-lite-harbor-daytona.jsonl`: the parity runs, one record per run
 * `mswea-deepseek-v4.1-flash-lite-summary.json`: solved tasks per run and the rates of the table above
 * `oracle-harbor-daytona.json`: the Lite oracle job
+* `oracle-harbor-daytona-full.json`: the Full oracle. It ran as two Harbor jobs: in the first the sandbox of `mihonapp-mihon-file-commit-chain-0000-rebase` could not be built, and a second job ran that task again. The file is the result of the first job with that trial replaced by the trial of the second job, aggregated as Harbor aggregates a job; the trial of the second job is listed under `oracle__adhoc`. The result files of the two jobs are in the artifact repository under `oracle/harbor_full/`.
 * `mswea-deepseek-v4.1-flash-full-hard-*`: the runs and the summary of the experiment on hard Full tasks
 
 Everything else is in the artifact repository, [yanggwendy/gitgoodbench-parity](https://huggingface.co/datasets/yanggwendy/gitgoodbench-parity/tree/b46d689593dae35063c74f301e263a0ed1a62851/adapters/gitgoodbench) at revision `b46d689`:
